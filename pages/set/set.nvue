@@ -1,0 +1,180 @@
+<template>
+	<view class="container">
+		<view class="header">
+			<text class="title">系统设置</text>
+		</view>
+		<view class="settings-list">
+			<view class="setting-group">
+				<form @submit="formSubmit" @reset="formReset">
+					<view class="setting-item">
+						<label class="title">服务器地址：</label>
+						<input class="uni-input" :value="url" name="url" placeholder="url" />
+					</view>
+					<button @click="toInput" type="primary" style="margin: 20rpx 0;">http://</button>
+					<view class="num_box">
+						<view class="num" v-for="i in 10" :key="i" @click="num(i-1)" hover-class="btn-active">
+							{{i-1}}
+						</view>
+						<view class="num" @click="num('.')">
+							.
+						</view>
+						<view class="num" @click="del">
+							←
+						</view>
+					</view>
+					<view class="uni-btn-v">
+						<button form-type="submit" button type="primary" class="back-btn">Save</button>
+						<button type="default" form-type="reset" class="back-btn">Reset</button>
+					</view>
+				</form>
+			</view>
+		</view>
+	</view>
+</template>
+
+<script setup>
+	import {
+		ref
+	} from 'vue'
+	import {
+		onShow
+	} from '@dcloudio/uni-app'
+	const url = ref('')
+
+	function toInput() {
+		url.value = 'http://'
+	}
+
+	function num(i) {
+		url.value += i
+	}
+
+	function del() {
+		url.value = url.value.slice(0, -1)
+	}
+	onShow(() => {
+		url.value = uni.getStorageSync('url') || null
+	})
+	async function formSubmit(e) {
+		console.log('form发生了submit事件，携带数据为：' + JSON.stringify(e.detail.value))
+		const data = e.detail.value
+
+		// const res = await loginApi({
+		// 	username: 'admin',
+		// 	password: 'admin123456'
+		// })
+		// console.log(res, 'res===')
+		uni.setStorageSync('url', data.url)
+		console.log('uni.getStorageInfoSync(): ', uni.getStorageInfoSync());
+		// console.log(data.acceptname, '------', uni.getStorageSync('acceptname'))
+		var formdata = e.detail.value
+		console.log(w_md5.hex_md5_32('Qwer1234.'))
+		uni.showToast({
+			icon:'none',
+			title:'Save Success'
+		})
+		// uni.showModal({
+		// 	content: '表单数据内容：' + JSON.stringify(formdata),
+		// 	showCancel: false
+		// });
+	}
+
+	function formReset(e) {
+		console.log('清空数据')
+		clearData()
+	}
+
+	function clearData() {
+		uni.showModal({
+			title: '清除缓存',
+			content: '确定要清除所有缓存数据吗？此操作不可恢复。',
+			success: (res) => {
+				if (res.confirm) {
+					// 清除本地存储
+					uni.clearStorageSync()
+					uni.showToast({
+						title: '缓存已清除',
+						icon: 'success'
+					})
+				}
+			}
+		})
+	}
+</script>
+
+<style>
+	.container {
+		flex: 1;
+		background-color: #f5f5f5;
+		padding: 20rpx;
+	}
+
+	.header {
+		text-align: center;
+		margin-bottom: 40rpx;
+		padding: 40rpx 0;
+	}
+
+	.title {
+		font-size: 40rpx;
+		font-weight: bold;
+		color: #333;
+	}
+
+	.settings-list {
+		background-color: #fff;
+		border-radius: 16rpx;
+		overflow: hidden;
+		margin-bottom: 40rpx;
+		box-shadow: 0 4rpx 12rpx rgba(0, 0, 0, 0.1);
+	}
+
+	.num_box {
+		display: flex;
+		flex-direction: row;
+		flex-wrap: wrap;
+	}
+
+	.num {
+		height: 150rpx;
+		width: 150rpx;
+		text-align: center;
+		display: flex;
+		justify-content: center;
+		align-items: center;
+		background-color: #fff;
+		border: 1px solid black;
+		border-radius: 4rpx;
+		margin: 6rpx;
+	}
+
+	.btn-active {
+		background-color: #46c6f4;
+		border: #a1a1a1;
+	}
+
+	.uni-input {
+		border: 1rpx solid #a1a1a1;
+		padding: 15rpx;
+		height: 80rpx;
+		border-radius: 8rpx;
+		margin-top: 10rpx;
+	}
+
+	.setting-group {
+		padding: 15rpx;
+		border-bottom: 1rpx solid #f0f0f0;
+	}
+
+	.button-group {
+		padding: 20rpx;
+	}
+
+	.back-btn {
+		background-color: #2F85FC;
+		color: #fff;
+		border-radius: 8rpx;
+		padding: 10rpx;
+		margin: 10rpx;
+	}
+</style>

@@ -1,0 +1,528 @@
+<script setup>
+	import {
+		reactive,
+		ref
+	} from 'vue'
+
+	import {
+		onLoad,
+		onShow,
+		onHide
+	} from "@dcloudio/uni-app"
+	import {
+		loginApi,
+		getDeviceList,
+		bindingDeviceRfid
+	} from '../../api/urlList.js'
+
+	var main = plus.android.runtimeMainActivity()
+	// UHF控制器，在App.vue中初始化
+	var hhwUHFController = getApp().globalData.hhwUHFController
+	// 事件监听，在App.vue中初始化
+	var globalEvent = getApp().globalData.globalEvent
+	// 声音
+	var voice_flag = true
+
+	var keyDownTime = 1;
+	let DEVICECODE = ref('')
+	let deviceInfo = ref({
+		"deviceCode": "",
+		"productType": "",
+		"deviceUnit": {
+			"createTime": "",
+			"deviceId": 1,
+			"id": 1,
+			"rfidTag1": null,
+			"rfidTag2": null,
+			"status": "",
+			"nextMaintenanceDate": "",
+			"updateTime": "",
+			"worker": null,
+			"area": null
+		},
+		"id": 1,
+		"productName": "",
+		"serialNumber": "",
+		"manufactureDate": "",
+		"expiryDate": "",
+		"nextMaintenanceDate": ""
+	})
+	const rfidTag1 = ref('')
+	const rfidTag2 = ref('')
+	const isReadingRFID = ref(false) // 是否正在读取RFID标签
+	const rfidReadCount = ref(0) // 已读取的RFID标签数量
+	onLoad((option) => {
+		console.log('option: ', JSON.parse(option.data));
+		deviceInfo.value = JSON.parse(option.data)
+		globalEvent.addEventListener('uhf_tag_event', function(e) {
+			// console.log(e.tag_info_list, '-----------', e)
+			var result = e.tag_info_list
+			if (result == null) {
+				// 接收到停止盘点的回调消息
+				var event = e.inventory_event
+				if (event == "stopInventory") {
+					uni.showToast({
+						title: "停止盘点",
+						icon: "none"
+					})
+
+					// 停止RFID读取状态
+					if (isReadingRFID.value) {
+						isReadingRFID.value = false
+						uni.showToast({
+							title: `RFID读取完成`,
+							icon: "none"
+						})
+					}
+				}
+				return
+			}
+
+			// 如果正在读取RFID标签用于分配tag1和tag2
+			if (isReadingRFID.value) {
+				handleRFIDForTags(result)
+				return
+			}
+
+		})
+	})
+
+	onShow(() => {
+		console.log("inventory Show")
+		// 初始化二维码扫描，以防扫描服务处于关闭状态，而无法调用扫描
+		initBarcodeScan()
+		// 屏蔽二维码扫描扳机，以便app可以自定义触发
+		disableBarcodeScanKey()
+		// 查询列表
+		// loginApi({
+		// 	username: 'admin',
+		// 	password: 'admin123456'
+		// }).then(res => {
+		// 	// console.log(res.data, 'res')
+		// 	uni.setStorageSync('token', res.data.accessToken)
+		// 	getDeviceList().then(ress => {
+		// 		console.log('ress: ', ress);
+		// 	})
+		// })
+
+		// 监听功能按键，触发扫描
+		var IntentFilter = plus.android.importClass('android.content.IntentFilter')
+
+		// 功能按键监听器
+		var filter = new IntentFilter()
+		filter.addAction("android.rfid.FUN_KEY")
+		receiver = plus.android.implements('io.dcloud.feature.internal.reflect.BroadcastReceiver', {
+			onReceive: function(context, intent) {
+				plus.android.importClass(intent)
+				var code = intent.getIntExtra("keyCode", 0)
+				var keyDown = intent.getBooleanExtra("keydown", false)
+				if (keyDown && keyDownTime == 1 && code == 134) {
+					// console.log("inventory", "receive keyUp code: " + code)
+					// 开始超高频
+					// startInventory()
+					startRFIDReading()
+					keyDownTime++
+				} else if (!keyDown) {
+					stopInventory()
+					keyDownTime = 1
+				}
+			}
+		})
+		main.registerReceiver(receiver, filter)
+
+	})
+
+	onHide(() => {
+		console.log("inventory Hide")
+		// 注销按键监听
+		main.unregisterReceiver(receiver)
+	})
+
+	function getCodeFormUrl(url) {
+		//  http://124.207.154.87:9999/#/corporate-info?code=376300808500026825MLA1200325PQUD8254
+		const match = url.match(/[?&]code=([^&]+)/)
+		// console.log('match: ',match[1]);
+		return match[1]
+	}
+
+	async function reqData(code) {
+		uni.showLoading({
+			mask: true,
+			title: '加载中'
+		})
+		const res = await uni.request({
+			url: `http://plm.aqbz.org:9999/prod-api/application/qrcode/product/v1?code=${code}`,
+			method: 'GET'
+		})
+		deviceInfo.value = res.data.data
+		uni.hideLoading()
+		uni.showToast({
+			title: '扫码完成',
+			icon: 'success'
+		})
+
+		// 扫码完成后，开始读取RFID标签
+		startRFIDReading()
+		// 不切换扫码模式，保持扫码功能可用
+	}
+
+	function disableBarcodeScanKey() {
+		var Intent = plus.android.importClass("android.content.Intent")
+		var intent = new Intent("com.rfid.KEY_SET")
+		var keyValueArray = ["137"]
+		intent.putExtra("keyValueArray", keyValueArray)
+		intent.putExtra("137", false)
+		main.sendBroadcast(intent)
+	}
+
+	//字节数组转十六进制字符
+	function bytes2HexString(byteArray) {
+		return Array.from(byteArray, function(byte) {
+			return ('0' + (byte & 0xFF).toString(16)).slice(-2)
+		}).join('')
+	}
+
+	//十六进制字符串转字节数组
+	function hexString2Bytes(str) {
+		var pos = 0
+		var len = str.length
+		if (len % 2 != 0) {
+			return null
+		}
+		len /= 2
+		var hexA = new Array()
+		for (var i = 0; i < len; i++) {
+			var s = str.substr(pos, 2)
+			var v = parseInt(s, 16)
+			hexA.push(v)
+			pos += 2
+		}
+		return hexA
+	}
+	// 初始化二维码扫描
+	function initBarcodeScan() {
+		var Intent = plus.android.importClass("android.content.Intent")
+		var intent = new Intent("com.rfid.SCAN_INIT")
+		main.sendBroadcast(intent);
+	}
+
+	// 触发二维码扫描
+	function startBarcodeScan() {
+		var Intent = plus.android.importClass("android.content.Intent")
+		var intent = new Intent("com.rfid.SCAN_CMD")
+		main.sendBroadcast(intent);
+	}
+	// 暂停二维码扫描
+	function stopBarcodeScan() {
+		var Intent = plus.android.importClass("android.content.Intent")
+		var intent = new Intent("com.rfid.STOP_SCAN")
+		main.sendBroadcast(intent);
+	}
+
+	function inventory() {
+		startInventory()
+	}
+
+	function startInventory() {
+		hhwUHFController.setCancleInventoryFilter();
+		// 少量标签场景（200张标签以下），开始同步盘点，手动调用停止盘点后，停止盘点
+		hhwUHFController.startInventory(30, 0, false, 0, voice_flag, result => {
+			console.log("inventory inventory", "startInventory " + result)
+		})
+	}
+
+	function stopInventory() {
+		hhwUHFController.stopInventory(true)
+	}
+
+	// 开始RFID读取，用于分配tag1和tag2
+	function startRFIDReading() {
+		// 重置状态
+		rfidTag1.value = ''
+		rfidTag2.value = ''
+		rfidReadCount.value = 0
+		isReadingRFID.value = true
+
+		uni.showToast({
+			title: '请将RFID标签靠近设备',
+			icon: 'none',
+			duration: 3000
+		})
+
+		// 开始盘点
+		startInventory()
+	}
+
+	// 处理RFID标签分配逻辑
+	function handleRFIDForTags(result) {
+		for (var i = 0; i < result.length; i++) {
+			var epc = bytes2HexString(result[i].EpcId)
+
+			// 检查是否已经读取过这个标签
+			if (epc === rfidTag1.value || epc === rfidTag2.value) {
+				continue
+			}
+
+			// 分配标签逻辑
+			if (!rfidTag1.value) {
+				// 第一个标签分配给tag1
+				rfidTag1.value = epc
+				rfidReadCount.value++
+				uni.showToast({
+					title: `标签1已读取`,
+					icon: 'success'
+				})
+			} else if (!rfidTag2.value && epc !== rfidTag1.value) {
+				// 第二个标签分配给tag2（确保不重复）
+				rfidTag2.value = epc
+				rfidReadCount.value++
+				uni.showToast({
+					title: `标签2已读取`,
+					icon: 'success'
+				})
+				stopInventory()
+				// resetForNextDevice()
+			}
+		}
+	}
+
+	function preImg(img) {
+		uni.previewImage({
+			urls: img
+		})
+	}
+
+	// 重置所有数据，准备扫码下一个设备
+	async function bindRfid() {
+		console.log('deviceInfo', deviceInfo.value)
+		if (rfidTag1.value || rfidTag2.value) {
+			try {
+				const data = await bindingDeviceRfid({
+					id: deviceInfo.value.id,
+					rfidTag1: rfidTag1.value,
+					rfidTag2: rfidTag2.value
+				})
+				// console.log('data----', data)
+				uni.showToast({
+					title: data.message,
+					icon: 'success'
+				})
+			} catch (err) {
+				console.log('err: ', err);
+			}
+		}
+	}
+
+	async function unbindRfid() {
+		if (deviceInfo.value.deviceUnit.rfidTag1 || deviceInfo.value.deviceUnit.rfidTag2) {
+			console.log('deviceInfo.value.deviceUnit: ',deviceInfo.value.deviceUnit);
+			try {
+				const data = await bindingDeviceRfid({
+					id: deviceInfo.value.id,
+					rfidTag1: '',
+					rfidTag2: '',
+					status: 'IN'
+				})
+				uni.showToast({
+					title: data.message,
+					icon: 'success'
+				})
+				rfidTag1.value = ''
+				rfidTag2.value = ''
+				deviceInfo.value.deviceUnit.rfidTag1 = ''
+				deviceInfo.value.deviceUnit.rfidTag2 = ''
+				console.log('data: ', data);
+			} catch (err) {
+				console.log('err: ', err);
+			}
+		}
+	}
+</script>
+
+<template>
+	<view class="container">
+		<!-- 显示扫描结果 -->
+		<view class="result-container" v-if="deviceInfo.deviceCode">
+			<view class="section">
+				<text class="title">基本信息</text>
+				<!-- <view class="info-item">
+					<text class="label">产品代码：</text>
+					<text class="value" style="width: 420rpx;">{{ deviceInfo.code }}</text>
+				</view> -->
+				<view class="info-item">
+					<text class="label" style="height: 60rpx;line-height: 60rpx;">出厂编号：</text>
+					<text class="value"
+						style="color: #FF9800;font-weight: bold; font-size: 60rpx;">{{ deviceInfo.serialNumber }}</text>
+				</view>
+
+				<view class="info-item">
+					<text class="label">产品名称：</text>
+					<text class="value">{{ deviceInfo.productName }}</text>
+				</view>
+				<view class="info-item">
+					<text class="label">产品型号：</text>
+					<text class="value">{{ deviceInfo.productType }}</text>
+				</view>
+				<view class="info-item">
+					<text class="label">生产日期：</text>
+					<text class="value">{{ deviceInfo.manufactureDate }}</text>
+				</view>
+				<view class="info-item">
+					<text class="label">下次维护日期：</text>
+					<text class="value">{{ deviceInfo.nextMaintenanceDate }}</text>
+				</view>
+				<view class="info-item">
+					<text class="label">有效期至：</text>
+					<text class="value">{{ deviceInfo.expiryDate }}</text>
+				</view>
+				<view class="info-item">
+					<text class="label">使用人：</text>
+					<text class="value">{{ deviceInfo.deviceUnit.worker?.name||'未绑定' }}</text>
+				</view>
+				<view class="info-item">
+					<text class="label">部门：</text>
+					<text class="value">{{ deviceInfo.deviceUnit.worker?.departmentName||'未绑定' }}</text>
+				</view>
+			</view>
+			<view class="section rfid">
+				<text class="title">RFID标签信息</text>
+				<view class="info-item">
+					<text class="label">标签1：</text>
+					<text class="value"
+						:style="{color: (deviceInfo.deviceUnit.rfidTag1 || rfidTag1) ? '#4CAF50' : '#888'}">
+						{{ rfidTag1 || deviceInfo.deviceUnit.rfidTag1 || '未读取' }}
+					</text>
+				</view>
+				<view class="info-item">
+					<text class="label">标签2：</text>
+					<text class="value"
+						:style="{color: (deviceInfo.deviceUnit.rfidTag2 || rfidTag2)  ? '#4CAF50' : '#888'}">
+						{{ rfidTag2|| deviceInfo.deviceUnit.rfidTag2 || '未读取' }}
+					</text>
+				</view>
+				<view class="info-item" v-if="isReadingRFID">
+					<text class="label">状态：</text>
+					<text class="value" style="color: #FF9800;">正在读取RFID标签...</text>
+				</view>
+			</view>
+			<view class="button-group">
+				<!-- <button type="default" @click="startRFIDReading" class="rfid-btn" :disabled="isReadingRFID">
+					{{ isReadingRFID ? '读取中...' : '重新读取RFID' }}
+				</button> -->
+				<button type="default" @click="unbindRfid" class="rfid-btn">
+					解除原有绑定标签
+				</button>
+				<button type="warn" @click="bindRfid" class="reset-btn">
+					绑定标签
+				</button>
+			</view>
+
+		</view>
+
+		<!-- 无数据提示 -->
+		<view v-else class="no-data">
+			<text class="no-data-text">暂无数据，请扫码查询</text>
+		</view>
+	</view>
+</template>
+
+<style>
+	.container {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		overflow-y: scroll;
+	}
+
+	.section {
+		border-radius: 16rpx;
+		padding: 24rpx;
+		margin-bottom: 24rpx;
+		margin: 12rpx;
+		border: 1px solid #333;
+	}
+
+	.title {
+		color: #4CAF50;
+		font-size: 36rpx;
+		font-weight: bold;
+		margin-bottom: 16rpx;
+	}
+
+	.info-item {
+		display: flex;
+		flex-direction: row;
+		margin-bottom: 16rpx;
+		align-items: flex-start;
+		flex-wrap: wrap;
+	}
+
+	.info-item .label {
+		color: #999999;
+		font-size: 28rpx;
+	}
+
+	.info-item .value {
+		color: #000;
+		font-size: 26rpx;
+	}
+
+	.no-data-text {
+		color: #000;
+	}
+
+	.button-group {
+		display: flex;
+		flex-direction: row;
+		margin: 12rpx;
+	}
+
+	.rfid {
+		height: 220rpx;
+	}
+
+	.scan-btn {
+		flex: 2;
+		background-color: #4CAF50;
+		color: #000;
+		border-radius: 4rpx;
+		padding: 6rpx;
+		font-size: 24rpx;
+	}
+
+	.rfid-btn {
+		flex: 1;
+		background-color: #2196F3;
+		color: #000;
+		border-radius: 4rpx;
+		padding: 6rpx;
+		font-size: 24rpx;
+	}
+
+	.rfid-btn:disabled {
+		background-color: #666;
+		color: #999;
+	}
+
+	.reset-btn {
+		flex: 1;
+		background-color: #FF9800;
+		color: #000;
+		border-radius: 4rpx;
+		padding: 6rpx;
+		font-size: 24rpx;
+	}
+
+	.box {
+		display: flex;
+		width: 700rpx;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.qr-image {
+		width: 400rpx;
+		height: 400rpx;
+		border-radius: 8rpx;
+	}
+</style>

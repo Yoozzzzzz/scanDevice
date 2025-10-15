@@ -1,0 +1,488 @@
+<script setup>
+	import {
+		reactive,
+		ref
+	} from 'vue'
+
+	import {
+		onLoad,
+		onShow,
+		onHide
+	} from "@dcloudio/uni-app"
+	import {
+		loginApi,
+		getDeviceList,
+		bindingDeviceRfid,
+		addDevice
+	} from '../../api/urlList.js'
+
+	var main = plus.android.runtimeMainActivity()
+	// UHF控制器，在App.vue中初始化
+	var hhwUHFController = getApp().globalData.hhwUHFController
+	// 事件监听，在App.vue中初始化
+	var globalEvent = getApp().globalData.globalEvent
+	let flag = false
+	let DEVICECODE = ref('')
+	let deviceInfo = ref({
+		"picUrl": "",
+		"code": "",
+		"serialNumber": "",
+		"flag": 0,
+		"oldProductInfo": {
+			"enterpriseId": "",
+			"enterpriseName": "",
+			"enterpriseCode": "",
+			"enterpriseAddress": "",
+			"productionUnit": "",
+			"productionAddress": "",
+			"productName": "",
+			"productType": "",
+			"productSafeCode": "",
+			"validity": "",
+			"standards": ",",
+			"scope": null,
+			"mainComponents": "",
+			"safetyStatus": "",
+			"safetyStatusCode": null,
+			"remark": null,
+			"code": "",
+			"serialNumber": "",
+			"datePub": "",
+			"dateEnd": ""
+		},
+		"releaseStatus": "",
+		"latestAddress": "",
+		"id": 0,
+		"positiveUrl": "",
+		"type": 0,
+		"qrCodeRul": "",
+		"bindStatus": 1
+	})
+	var keyDownTime = 1;
+	const acceptname = ref('')
+	onShow(() => {
+		acceptname.value = uni.getStorageSync('acceptname')
+		console.log("inventory Show", acceptname.value)
+		flag = true
+		// 初始化二维码扫描，以防扫描服务处于关闭状态，而无法调用扫描
+		initBarcodeScan()
+		// 屏蔽二维码扫描扳机，以便app可以自定义触发
+		disableBarcodeScanKey()
+		let code = uni.getStorageSync('code')
+		console.log('code: ', code);
+		if (code) {
+			reqData(code)
+		}
+		// 查询列表
+		// loginApi({
+		// 	username: 'admin',
+		// 	password: 'admin123456'
+		// }).then(res => {
+		// 	// console.log(res.data, 'res')
+		// 	uni.setStorageSync('token', res.data.accessToken)
+		// 	getDeviceList().then(ress => {
+		// 		console.log('ress: ', ress);
+		// 	})
+		// })
+
+		// 监听功能按键，触发扫描
+		var IntentFilter = plus.android.importClass('android.content.IntentFilter')
+
+		// 功能按键监听器
+		var filter = new IntentFilter()
+		filter.addAction("android.rfid.FUN_KEY")
+		receiver = plus.android.implements('io.dcloud.feature.internal.reflect.BroadcastReceiver', {
+			onReceive: function(context, intent) {
+				plus.android.importClass(intent)
+				var code = intent.getIntExtra("keyCode", 0)
+				var keyDown = intent.getBooleanExtra("keydown", false)
+				if (keyDown && keyDownTime == 1 && code == 134 && flag) {
+					// 开始扫描
+					console.log("start scanning")
+					startBarcodeScan()
+					keyDownTime++
+				} else if (!keyDown) {
+					// 停止扫描
+					stopBarcodeScan()
+					keyDownTime = 1
+				}
+			}
+		})
+		main.registerReceiver(receiver, filter)
+
+		// 添加扫码结果监听器
+		var scanResultFilter = new IntentFilter()
+		scanResultFilter.addAction("com.rfid.SCAN")
+		scanResultReceiver = plus.android.implements('io.dcloud.feature.internal.reflect.BroadcastReceiver', {
+			onReceive: (context, intent) => {
+				plus.android.importClass(intent)
+				// 获取扫码结果数据
+				var data = intent.getByteArrayExtra("data")
+				if (data) {
+					var barcodeStr = '';
+					for (var i = 0; i < data.length; i++) {
+						barcodeStr += String.fromCharCode(data[i]);
+					}
+					DEVICECODE.value = getCodeFormUrl(barcodeStr)
+					if (!flag) return
+					reqData(DEVICECODE.value)
+					console.log("扫码结果: " + barcodeStr)
+				}
+			}
+		})
+		main.registerReceiver(scanResultReceiver, scanResultFilter)
+	})
+
+	onHide(() => {
+		console.log("inventory Hide")
+		flag = false
+		// 注销按键监听
+		main.unregisterReceiver(receiver)
+	})
+
+	function getCodeFormUrl(url) {
+		//  http://124.207.154.87:9999/#/corporate-info?code=376300808500026825MLA1200325PQUD8254
+		const match = url.match(/[?&]code=([^&]+)/)
+		// console.log('match: ',match[1]);
+		return match[1]
+	}
+
+	async function reqData(code) {
+		try {
+			const res = await getDeviceList({
+				deviceCode: code.trim()
+			})
+			if (res.data.items.length !== 0) {
+				uni.showToast({
+					title: '已入库设备',
+					icon: 'error'
+				})
+			}
+		} catch (error) {
+			uni.showLoading({
+				mask: true,
+				title: '加载中'
+			})
+			const res = await uni.request({
+				url: `http://plm.aqbz.org:9999/prod-api/application/qrcode/product/v1?code=${code}`,
+				method: 'GET'
+			})
+			deviceInfo.value = res.data.data
+			uni.hideLoading()
+		}
+		uni.removeStorageSync('code')
+	}
+
+	function disableBarcodeScanKey() {
+		var Intent = plus.android.importClass("android.content.Intent")
+		var intent = new Intent("com.rfid.KEY_SET")
+		var keyValueArray = ["137"]
+		intent.putExtra("keyValueArray", keyValueArray)
+		intent.putExtra("137", false)
+		main.sendBroadcast(intent)
+	}
+
+	// 初始化二维码扫描
+	function initBarcodeScan() {
+		var Intent = plus.android.importClass("android.content.Intent")
+		var intent = new Intent("com.rfid.SCAN_INIT")
+		main.sendBroadcast(intent);
+	}
+
+	// 触发二维码扫描
+	function startBarcodeScan() {
+		var Intent = plus.android.importClass("android.content.Intent")
+		var intent = new Intent("com.rfid.SCAN_CMD")
+		main.sendBroadcast(intent);
+	}
+	// 暂停二维码扫描
+	function stopBarcodeScan() {
+		var Intent = plus.android.importClass("android.content.Intent")
+		var intent = new Intent("com.rfid.STOP_SCAN")
+		main.sendBroadcast(intent);
+	}
+
+	function preImg(img) {
+		uni.previewImage({
+			urls: img
+		})
+	}
+
+	// 重置所有数据，准备扫码下一个设备
+	async function resetForNextDevice() {
+		let subimtData = {
+			...deviceInfo.value,
+			...deviceInfo.value.oldProductInfo,
+			apiId: deviceInfo.value.id,
+			deviceCode: deviceInfo.value.code,
+			validityEnd: deviceInfo.value.oldProductInfo.dateEnd,
+			validityStart: deviceInfo.value.oldProductInfo.datePub,
+			qrCodeUrl: deviceInfo.value.qrCodeRul,
+			manufactureDate: new Date(Date.now() - 25 * 24 * 60 * 60 * 1000) || '',
+			acceptanceDate: new Date() || '',
+			acceptancePersonName: acceptname.value,
+			overallInspectionResult: '1', // 默认合格 验收结果
+			signStatus: '1', // 默认合格
+			flagStatus: '1', // 默认合格
+			appearanceStatus: '1', // 默认合格
+			chemicalOxygenStatus: '1', // 默认合格
+			compressOxygenStatus: '1', // 默认合格
+			arrivalDate: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000) || '',
+			acceptanceResult: 1
+		}
+		delete subimtData.overallInspectionResult
+		delete subimtData.signStatus
+		delete subimtData.flagStatus
+		delete subimtData.appearanceStatus
+		delete subimtData.chemicalOxygenStatus
+		delete subimtData.compressOxygenStatus
+		delete subimtData.oldProductInfo
+		delete subimtData.code
+		delete subimtData.qrCodeRul
+		delete subimtData.id
+		delete subimtData.latestAddress
+		delete subimtData.validity
+		delete subimtData.remark
+		delete subimtData.dateEnd
+		delete subimtData.datePub
+		await addDevice(subimtData)
+		reset()
+
+	}
+	const reset = () => {
+		deviceInfo.value = {
+			"picUrl": "",
+			"code": "",
+			"serialNumber": "",
+			"flag": 0,
+			"oldProductInfo": {
+				"enterpriseId": "",
+				"enterpriseName": "",
+				"enterpriseCode": "",
+				"enterpriseAddress": "",
+				"productionUnit": "",
+				"productionAddress": "",
+				"productName": "",
+				"productType": "",
+				"productSafeCode": "",
+				"validity": "",
+				"standards": ",",
+				"scope": null,
+				"mainComponents": "",
+				"safetyStatus": "",
+				"safetyStatusCode": null,
+				"remark": null,
+				"code": "",
+				"serialNumber": "",
+				"datePub": "",
+				"dateEnd": ""
+			},
+			"releaseStatus": "",
+			"latestAddress": "",
+			"id": 0,
+			"positiveUrl": "",
+			"type": 0,
+			"qrCodeRul": "",
+			"bindStatus": 1
+		}
+
+		// 重置扫码状态
+		DEVICECODE.value = ''
+		uni.showToast({
+			title: '已重置',
+			icon: 'success'
+		})
+	}
+</script>
+
+<template>
+	<view class="container">
+		<!-- 显示扫描结果 -->
+		<view class="result-container" v-if="deviceInfo.code">
+			<view class="section border-none pad-none">
+				<text class="title">基本信息</text>
+				<view class="info-item">
+					<text class="label">产品代码：</text>
+					<text class="value">{{ deviceInfo.code }}</text>
+				</view>
+				<view class="info-item">
+					<text class="label" style="height: 60rpx;line-height: 60rpx;">出厂编号：</text>
+					<text class="value"
+						style="color: #FF9800;font-weight: bold; font-size: 60rpx;">{{ deviceInfo.serialNumber }}</text>
+				</view>
+				<view class="info-item">
+					<text class="label">企业名称：</text>
+					<text class="value" style="width: 420rpx;">{{ deviceInfo.oldProductInfo.enterpriseName }}</text>
+				</view>
+				<view class="info-item">
+					<text class="label">企业地址：</text>
+					<text class="value">{{ deviceInfo.oldProductInfo.enterpriseAddress }}</text>
+				</view>
+				<view class="info-item">
+					<text class="label">产品名称：</text>
+					<text class="value">{{ deviceInfo.oldProductInfo.productName }}</text>
+				</view>
+				<view class="info-item">
+					<text class="label">产品型号：</text>
+					<text class="value">{{ deviceInfo.oldProductInfo.productType }}</text>
+				</view>
+				<view class="info-item">
+					<text class="label">安标证号：</text>
+					<text class="value">{{ deviceInfo.oldProductInfo.productSafeCode }}</text>
+				</view>
+				<view class="info-item">
+					<text class="label">证书状态：</text>
+					<text class="value">{{ deviceInfo.oldProductInfo.safetyStatus}}</text>
+				</view>
+				<view class="info-item">
+					<text class="label">验收人：</text>
+					<text class="value">{{ acceptname }}</text>
+				</view>
+				<!-- <view class="info-item">
+					<text class="label">是否到货验收：</text>
+					<text class="value">{{ deviceInfo.latestAddress?'已验收':'未验收'}}</text>
+				</view>
+				<view class="info-item">
+					<text class="label">验收地址：</text>
+					<text class="value">{{ deviceInfo.latestAddress||'未验收'}}</text>
+				</view> -->
+			</view>
+			<!-- 二维码图片 -->
+			<view class="section" v-if="deviceInfo.qrCodeRul" @click="preImg([deviceInfo.qrCodeRul])">
+				<text class="title">二维码</text>
+				<view class="box">
+					<image :src="deviceInfo.qrCodeRul" mode="aspectFit" class="qr-image"></image>
+				</view>
+			</view>
+			<view class="button-group">
+				<button type="warn" @click="reset" class="reset-btn">
+					不合格
+				</button>
+				<button type="primary" @click="resetForNextDevice" class="reset-btn">
+					验收通过
+				</button>
+			</view>
+		</view>
+		<!-- 无数据提示 -->
+		<view v-else class="no-data">
+			<text class="no-data-text">暂无数据，请扫码查询</text>
+		</view>
+	</view>
+</template>
+
+<style>
+	.container {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		overflow-y: scroll;
+	}
+
+	.section {
+		border-radius: 16rpx;
+		padding: 14rpx;
+		margin-bottom: 24rpx;
+		margin: 12rpx;
+		border: 1px solid #333;
+	}
+
+	.border-none {
+		border: none;
+	}
+
+	.pad-none {
+		padding: 0;
+	}
+
+	.title {
+		color: #4CAF50;
+		font-size: 36rpx;
+		font-weight: bold;
+		margin-bottom: 16rpx;
+		display: block;
+	}
+
+	.info-item {
+		display: flex;
+		flex-direction: row;
+		margin-bottom: 16rpx;
+		align-items: flex-start;
+		flex-wrap: wrap;
+		text-wrap: wrap;
+	}
+
+	.info-item .label {
+		color: #999999;
+		font-size: 28rpx;
+	}
+
+	.info-item .value {
+		color: #000;
+		text-wrap: wrap;
+		font-size: 26rpx;
+	}
+
+	.no-data-text {
+		color: #000;
+	}
+
+	.button-group {
+		display: flex;
+		flex-direction: row;
+		margin: 12rpx;
+		gap: 12rpx;
+	}
+
+	.rfid {
+		height: 200rpx;
+	}
+
+	.scan-btn {
+		flex: 2;
+		background-color: #4CAF50;
+		color: #000;
+		border: none;
+		border-radius: 4rpx;
+		padding: 6rpx;
+		font-size: 24rpx;
+	}
+
+	.rfid-btn {
+		flex: 1;
+		background-color: #2196F3;
+		color: #000;
+		border: none;
+		border-radius: 4rpx;
+		padding: 6rpx;
+		font-size: 24rpx;
+	}
+
+	.rfid-btn:disabled {
+		background-color: #666;
+		color: #999;
+	}
+
+	.reset-btn {
+		flex: 1;
+		color: #000;
+		border: none;
+		border-radius: 4rpx;
+		padding: 6rpx;
+		font-size: 24rpx;
+	}
+
+	.box {
+		display: flex;
+		width: 700rpx;
+		height: 400rpx;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.qr-image {
+		width: 400rpx;
+		height: 400rpx;
+		border-radius: 8rpx;
+	}
+</style>
