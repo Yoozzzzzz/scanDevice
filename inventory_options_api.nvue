@@ -17,24 +17,24 @@
 			</view>
 		</cell>
 	</list>
-	<view style="flex-direction: row;padding: 8rpx;align-items: center;margin-top: 5rpx;margin-bottom: 5rpx;">
-		<text>标签数量:</text>
-		<text>{{tagsAmount}}</text>
-		<checkbox-group style="flex-direction:row;padding-left: 20rpx;" @change="checkboxChange">
-			<label style="flex-direction: row">
+	<view class="inventory-toolbar">
+		<text class="toolbar-label">标签数量:</text>
+		<text class="toolbar-data">{{tagsAmount}}</text>
+		<checkbox-group class="checkbox-group" @change="checkboxChange">
+			<label class="checkbox-option">
 				<checkbox value="cb_async" :disabled="cbDisabled"/>
-				<view style="margin-left: 3rpx;">异步</view>
+				<view class="checkbox-label">异步</view>
 			</label>
-			<label style="flex-direction: row;padding-left: 5px;">
+			<label class="checkbox-option">
 				<checkbox value="cb_voice" :disabled="cbDisabled"/>
-				<view style="margin-left: 3rpx;">声音</view>
+				<view class="checkbox-label">声音</view>
 			</label>
 		</checkbox-group>
 	</view>
 	<view class="btn-box">
-		<button type="primary" @click="inventory()" style="flex: 3;">{{btn1Info}}</button>
-		<button type="primary" :disabled="btn2Disabled" @click="inventoryTimer()" style="flex: 3;margin-left: 5px;">定时盘点</button>
-		<button type="primary" :disabled="btn3Disabled" @click="clear()" style="flex: 1;margin-left: 5px;" >清空</button>
+		<button type="primary" @click="inventory()" class="primary-button">{{btn1Info}}</button>
+		<button type="primary" :disabled="btn2Disabled" @click="inventoryTimer()" class="primary-button spaced-button">定时盘点</button>
+		<button type="primary" :disabled="btn3Disabled" @click="clear()" class="clear-button spaced-button">清空</button>
 	</view>
 </template>
 
@@ -337,5 +337,105 @@
 		padding-left: 5px;
 		padding-right: 5px;
 		align-items: center;
+	}
+
+	.list {
+		background-color: #0B0F14;
+	}
+
+	.list-item-head,
+	.list-item {
+		height: 48px;
+		background-color: #121820;
+		border-bottom-width: 1px;
+		border-bottom-style: solid;
+		border-bottom-color: #34414F;
+	}
+
+	.list-item-head {
+		background-color: #18212B;
+	}
+
+	.list-item-text-id,
+	.list-item-text-epc,
+	.list-item-text-count,
+	.list-item-text-rssi {
+		padding-left: 8px;
+		padding-right: 8px;
+		padding-top: 8px;
+		padding-bottom: 8px;
+		font-family: monospace;
+		font-size: 14px;
+		color: #F4F7FA;
+	}
+
+	.inventory-toolbar {
+		height: 64px;
+		flex-direction: row;
+		align-items: center;
+		padding: 8px 16px;
+		background-color: #121820;
+		border-top-width: 1px;
+		border-top-style: solid;
+		border-top-color: #34414F;
+	}
+
+	.toolbar-label,
+	.checkbox-label {
+		font-size: 14px;
+		color: #A9B4C0;
+	}
+
+	.toolbar-data {
+		font-family: monospace;
+		font-size: 16px;
+		color: #F5B301;
+		margin-left: 8px;
+	}
+
+	.checkbox-group {
+		flex-direction: row;
+		padding-left: 16px;
+	}
+
+	.checkbox-option {
+		height: 48px;
+		flex-direction: row;
+		align-items: center;
+		padding: 0 8px;
+	}
+
+	.checkbox-label {
+		margin-left: 8px;
+	}
+
+	.btn-box {
+		height: 64px;
+		background-color: #121820;
+		padding: 8px;
+	}
+
+	.primary-button,
+	.clear-button {
+		height: 48px;
+		border-radius: 0px;
+		font-size: 15px;
+		font-weight: 600;
+	}
+
+	.primary-button {
+		flex: 3;
+		background-color: #F5B301;
+		color: #0B0F14;
+	}
+
+	.clear-button {
+		flex: 1;
+		background-color: #283440;
+		color: #F4F7FA;
+	}
+
+	.spaced-button {
+		margin-left: 8px;
 	}
 </style>

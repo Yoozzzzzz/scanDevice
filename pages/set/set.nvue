@@ -8,24 +8,32 @@
 				<form @submit="formSubmit" @reset="formReset">
 					<view class="setting-item">
 						<label class="title">服务器地址：</label>
-						<input class="uni-input" :value="url" name="url" placeholder="url" />
+						<input class="uni-input" :value="url" name="url" placeholder="url"
+							placeholder-style="color: #A9B4C0;" @input="inputEvent" />
 					</view>
-					<button @click="toInput" type="primary" style="margin: 20rpx 0;">http://</button>
-					<view class="num_box">
+					<button form-type="submit" button type="primary" class="back-btn">保存地址</button>
+					<button type="default" class="scan-btn" @click="scanCode">扫码设置服务器地址</button>
+					<!-- <view class="num_box">
 						<view class="num" v-for="i in 10" :key="i" @click="num(i-1)" hover-class="btn-active">
 							{{i-1}}
 						</view>
 						<view class="num" @click="num('.')">
 							.
 						</view>
+						<view class="num" @click="num(':')">
+							:
+						</view>
+						<view class="num" @click="num('/api/v1')">
+							/api/v1
+						</view>
 						<view class="num" @click="del">
 							←
 						</view>
-					</view>
-					<view class="uni-btn-v">
-						<button form-type="submit" button type="primary" class="back-btn">Save</button>
+					</view> -->
+				<!-- 	<view class="uni-btn-v">
+						<button @click="toInput" type="primary">http://</button>
 						<button type="default" form-type="reset" class="back-btn">Reset</button>
-					</view>
+					</view> -->
 				</form>
 			</view>
 		</view>
@@ -49,6 +57,10 @@
 		url.value += i
 	}
 
+	function inputEvent(event) {
+		url.value = event.detail.value
+	}
+
 	function del() {
 		url.value = url.value.slice(0, -1)
 	}
@@ -65,13 +77,13 @@
 		// })
 		// console.log(res, 'res===')
 		uni.setStorageSync('url', data.url)
-		console.log('uni.getStorageInfoSync(): ', uni.getStorageInfoSync());
+		// console.log('uni.getStorageInfoSync(): ', uni.getStorageInfoSync());
 		// console.log(data.acceptname, '------', uni.getStorageSync('acceptname'))
 		var formdata = e.detail.value
-		console.log(w_md5.hex_md5_32('Qwer1234.'))
+		// console.log(w_md5.hex_md5_32('Qwer1234.'))
 		uni.showToast({
-			icon:'none',
-			title:'Save Success'
+			icon: 'none',
+			title: 'Save Success'
 		})
 		// uni.showModal({
 		// 	content: '表单数据内容：' + JSON.stringify(formdata),
@@ -100,6 +112,62 @@
 			}
 		})
 	}
+
+	// 扫码设置服务器地址：解析二维码内容并规范化为含 /api/v1 的基础地址
+	function parseServerUrl(content) {
+		let str = String(content || '').trim()
+		if (!str) return ''
+		// 无 scheme 时自动补 http://
+		if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(str)) {
+			str = 'http://' + str
+		}
+		// 校验是否为合法 http(s) 地址（协议 + 主机需带端口）
+		const match = str.match(/^(https?):\/\/([^/]+)(\/.*)?$/i)
+		if (!match) return ''
+		const scheme = match[1].toLowerCase()
+		const host = match[2]
+		if (!/:\d+$/.test(host)) return ''
+		let path = match[3] || ''
+		// 去掉尾部多余斜杠
+		path = path.replace(/\/+$/, '')
+		let baseUrl = scheme + '://' + host + path
+		// 已含 /api/v1 时不重复拼接，否则补上
+		if (!/\/api\/v1$/i.test(baseUrl)) {
+			baseUrl += '/api/v1'
+		}
+		return baseUrl
+	}
+
+	function scanCode() {
+		uni.scanCode({
+			success: (res) => {
+				const result = res.result
+				const parsed = parseServerUrl(result)
+				if (!parsed) {
+					uni.showToast({
+						title: '二维码内容不是合法的服务器地址',
+						icon: 'none'
+					})
+					return
+				}
+				// 回填输入框
+				url.value = parsed
+				// 写入本地存储，api/index.js 会自动读取该 key 作为请求基础地址
+				uni.setStorageSync('url', parsed)
+				uni.showToast({
+					title: '扫码设置成功',
+					icon: 'success'
+				})
+			},
+			fail: (err) => {
+				console.log('scanCode fail: ', err)
+				uni.showToast({
+					title: '扫码失败',
+					icon: 'none'
+				})
+			}
+		})
+	}
 </script>
 
 <style>
@@ -123,10 +191,10 @@
 
 	.settings-list {
 		background-color: #fff;
-		border-radius: 16rpx;
+		border-radius: 8px;
 		overflow: hidden;
 		margin-bottom: 40rpx;
-		box-shadow: 0 4rpx 12rpx rgba(0, 0, 0, 0.1);
+		box-shadow: none;
 	}
 
 	.num_box {
@@ -144,7 +212,7 @@
 		align-items: center;
 		background-color: #fff;
 		border: 1px solid black;
-		border-radius: 4rpx;
+		border-radius: 0px;
 		margin: 6rpx;
 	}
 
@@ -157,7 +225,7 @@
 		border: 1rpx solid #a1a1a1;
 		padding: 15rpx;
 		height: 80rpx;
-		border-radius: 8rpx;
+		border-radius: 0px;
 		margin-top: 10rpx;
 	}
 
@@ -173,8 +241,87 @@
 	.back-btn {
 		background-color: #2F85FC;
 		color: #fff;
-		border-radius: 8rpx;
+		border-radius: 0px;
 		padding: 10rpx;
 		margin: 10rpx;
+	}
+
+	.scan-btn {
+		background-color: #07C160;
+		color: #fff;
+		border-radius: 0px;
+		padding: 10rpx;
+		margin: 10rpx;
+	}
+
+	.container {
+		background-color: #0B0F14;
+		padding: 16px;
+	}
+
+	.header {
+		margin-bottom: 16px;
+		padding: 16px 0;
+	}
+
+	.title {
+		font-size: 20px;
+		color: #F4F7FA;
+	}
+
+	.settings-list {
+		background-color: #121820;
+		border-width: 1px;
+		border-style: solid;
+		border-color: #34414F;
+		border-radius: 8px;
+		margin-bottom: 16px;
+		box-shadow: none;
+	}
+
+	.setting-group {
+		padding: 16px;
+		border-bottom-width: 0px;
+	}
+
+	.setting-item {
+		padding: 0 0 8px;
+	}
+
+	.uni-input {
+		height: 48px;
+		padding: 0 16px;
+		margin-top: 8px;
+		border-width: 1px;
+		border-style: solid;
+		border-color: #526170;
+		border-radius: 0px;
+		background-color: #0B0F14;
+		color: #F4F7FA;
+		font-family: monospace;
+		font-size: 15px;
+	}
+
+	.back-btn,
+	.scan-btn {
+		height: 48px;
+		border-radius: 0px;
+		padding: 0 16px;
+		margin: 8px 0 0;
+		font-size: 16px;
+		font-weight: 600;
+	}
+
+	.back-btn {
+		background-color: #F5B301;
+		color: #0B0F14;
+	}
+
+	.scan-btn {
+		background-color: #18212B;
+		color: #F4F7FA;
+		border-width: 1px;
+		border-style: solid;
+		border-color: #526170;
 	}
 </style>

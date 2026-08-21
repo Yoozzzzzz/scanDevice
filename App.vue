@@ -30,11 +30,11 @@
 			hhwUHFController.initUhf(result => {
 				outTime = Date.now();
 				console.log("App Show", "initUHF: " + result, "cusTime: " + (outTime - enterTime));
-				uni.showToast({
-					title: result,
-					icon: "none",
-					duration: 1000
-				});
+				// uni.showToast({
+				// 	title: result,
+				// 	icon: "none",
+				// 	duration: 1000
+				// });
 			});
 		},
 		onHide: function() {
@@ -62,7 +62,3 @@
  绑定自救器
 	绑定rfid标签
  -->
-
-<style>
-	/*每个页面公共css */
-</style>

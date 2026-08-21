@@ -6,20 +6,22 @@
 
 		<view class="settings-list">
 			<view class="setting-group">
-				<text class="group-title">设备设置</text>
+				<text class="group-title">账号验证</text>
 
 				<form @submit="formSubmit" @reset="formReset">
 					<view class="setting-item">
 						<label class="title">账号</label>
-						<input class="uni-input" name="username" placeholder="这是一个输入框" />
+						<input class="uni-input" name="username" placeholder="请输入账号"
+							placeholder-style="color: #A9B4C0;" />
 					</view>
 					<view class="setting-item">
 						<view class="title">密码</view>
-						<input class="uni-input" name="password" type="password" placeholder="这是一个密码输入框" />
+						<input class="uni-input" name="password" type="password" placeholder="请输入密码"
+							placeholder-style="color: #A9B4C0;" />
 					</view>
 					<view class="uni-btn-v">
-						<button form-type="submit" button type="primary" class="back-btn">Submit</button>
-						<button type="default" form-type="reset">Reset</button>
+						<button form-type="submit" button type="primary" class="back-btn">登录</button>
+						<button type="default" form-type="reset" class="secondary-btn">重置</button>
 					</view>
 				</form>
 			</view>
@@ -39,7 +41,7 @@
 	import {
 		onShow
 	} from '@dcloudio/uni-app'
-	import w_md5 from "../../api/w_md5.js"
+	import w_md5 from "../../utils/w_md5.js"
 	const uhfStatus = ref(false)
 	const scanMode = ref(true) // true: 二维码扫描, false: RFID扫描
 	const soundEnabled = ref(true)
@@ -116,17 +118,17 @@
 
 	.settings-list {
 		background-color: #fff;
-		border-radius: 16rpx;
+		border-radius: 8px;
 		overflow: hidden;
 		margin-bottom: 40rpx;
-		box-shadow: 0 4rpx 12rpx rgba(0, 0, 0, 0.1);
+		box-shadow: none;
 	}
 
 	.uni-input {
 		border: 1rpx solid #a1a1a1;
 		padding: 15rpx;
 		height: 80rpx;
-		border-radius: 8rpx;
+		border-radius: 0px;
 		margin-top: 10rpx;
 	}
 
@@ -173,8 +175,100 @@
 	.back-btn {
 		background-color: #2F85FC;
 		color: #fff;
-		border-radius: 8rpx;
+		border-radius: 0px;
 		padding: 10rpx;
 		margin: 10rpx;
+	}
+
+	.container {
+		background-color: #0B0F14;
+		padding: 16px;
+	}
+
+	.header {
+		margin-bottom: 16px;
+		padding: 16px 0;
+	}
+
+	.title {
+		font-size: 24px;
+		color: #F4F7FA;
+	}
+
+	.settings-list {
+		background-color: #121820;
+		border-width: 1px;
+		border-style: solid;
+		border-color: #34414F;
+		border-radius: 8px;
+		margin-bottom: 16px;
+		box-shadow: none;
+	}
+
+	.setting-group {
+		border-bottom-width: 0px;
+	}
+
+	.group-title {
+		padding: 16px;
+		font-size: 16px;
+		color: #F4F7FA;
+		background-color: #18212B;
+	}
+
+	.setting-item {
+		padding: 16px;
+	}
+
+	.setting-item:active {
+		background-color: #18212B;
+	}
+
+	.setting-item .title {
+		font-size: 15px;
+	}
+
+	.uni-input {
+		height: 48px;
+		padding: 0 16px;
+		margin-top: 8px;
+		border-width: 1px;
+		border-style: solid;
+		border-color: #526170;
+		border-radius: 0px;
+		background-color: #0B0F14;
+		color: #F4F7FA;
+		font-size: 16px;
+	}
+
+	.uni-btn-v {
+		padding: 0 16px 16px;
+	}
+
+	.back-btn,
+	.secondary-btn {
+		height: 48px;
+		border-radius: 0px;
+		padding: 0 16px;
+		margin: 8px 0 0;
+		font-size: 16px;
+		font-weight: 600;
+	}
+
+	.back-btn {
+		background-color: #F5B301;
+		color: #0B0F14;
+	}
+
+	.secondary-btn {
+		background-color: #18212B;
+		color: #F4F7FA;
+		border-width: 1px;
+		border-style: solid;
+		border-color: #526170;
+	}
+
+	.button-group {
+		padding: 0px;
 	}
 </style>

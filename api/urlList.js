@@ -28,6 +28,17 @@ export const bindingDeviceRfid = (data) => {
 		method: 'PUT'
 	})
 }
+// weihu 
+export const batchUpdateDeviceStatus = (status, ids) => {
+	return request({
+		url: `/devices/units/batch-update-status/${status}`,
+		data: {
+			unitIds: ids
+		},
+		method: 'PUT'
+	})
+
+}
 
 
 // 安标网登录
@@ -55,4 +66,10 @@ export const addDevice = (data) => {
 		method: 'POST'
 	})
 
+}
+// 数据大屏
+export const dashboard = () => {
+	return request({
+		url: '/dashboard'
+	})
 }

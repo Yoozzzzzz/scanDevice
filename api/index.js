@@ -1,6 +1,6 @@
 const BASE_URL = 'http://192.168.6.168:9320/api/v1'; // 基础接口地址
 const ABW_URL = 'http://app.aqbz.cn:8085'; // 安标网接口地址
-const TIMEOUT = 10000; // 超时时间
+const TIMEOUT = 2000; // 超时时间
 const request = (options, address = false) => {
 	return new Promise((resolve, reject) => {
 		// 设置请求头
@@ -57,6 +57,19 @@ const request = (options, address = false) => {
 				success: (res) => {
 					if (res.statusCode === 200 || res.statusCode === 201) {
 						resolve(res.data);
+					} else if (res.statusCode === 401) {
+						// 登录已过期：清除本地登录态并跳回"我的"页
+						uni.removeStorageSync('token');
+						uni.removeStorageSync('acceptname');
+						uni.removeStorageSync('phone');
+						uni.showToast({
+							title: '登录已过期，请重新登录',
+							icon: 'none'
+						});
+						uni.switchTab({
+							url: '/pages/mine/mine'
+						});
+						reject(res);
 					} else {
 						uni.showToast({
 							title: res.data.message.message || '请求失败',

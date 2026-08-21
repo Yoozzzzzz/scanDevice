@@ -1,160 +1,1606 @@
 <template>
-	<view class="container">
-		<view class="header">
-			<text class="title">山东赛福特</text>
-			<text class="subtitle">自救器管理系统</text>
+	<scroll-view class="page" scroll-y>
+		<view class="hero-card">
+			<view class="hero-text">
+				<text class="hero-title">山东赛福特</text>
+				<text class="hero-subtitle">自救器管理系统</text>
+				<text v-if="!loading && !fetchError" class="hero-total">设备总量 {{ totalDevicesDisplay }} 台</text>
+				<text class="hero-meta">{{ heroMeta }}</text>
+			</view>
 		</view>
 
-		<view class="grid-container">
-			<!-- <view class="grid-item" @click="toLogin">
-				<text class="grid-icon">🧜‍</text>
-				<text class="grid-text">登录账号</text>
-			</view> -->
-			<view class="grid-item" @click="goToDevice">
-				<text class="grid-icon">📦</text>
-				<text class="grid-text">查询设备</text>
-			</view>
-			<view class="grid-item" @click="goToInventory">
-				<text class="grid-icon">🔐</text>
-				<text class="grid-text">绑定设备</text>
-			</view>
-			<view class="grid-item" @click="goToSettings">
-				<text class="grid-icon">⚙️</text>
-				<text class="grid-text">系统设置</text>
-			</view>
-			<!-- <view class="grid-item">
-				<text class="grid-icon">📊</text>
-				<text class="grid-text">数据统计</text>
-			</view>
-			
-			<view class="grid-item">
-				<text class="grid-icon">📋</text>
-				<text class="grid-text">历史记录</text>
-			</view>
-			<view class="grid-item">
-				<text class="grid-icon">🔧</text>
-				<text class="grid-text">设备管理</text>
-			</view>
-			<view class="grid-item">
-				<text class="grid-icon">📤</text>
-				<text class="grid-text">数据导出</text>
-			</view>
-			<view class="grid-item">
-				<text class="grid-icon">ℹ️</text>
-				<text class="grid-text">帮助中心</text>
-			</view> -->
+		<view v-if="loading" class="loading-state">
+			<text class="loading-text">首页数据加载中...</text>
 		</view>
-	</view>
+
+		<view v-else>
+			<view v-if="fetchError" class="error-state">
+				<text class="error-text">{{ fetchError }}</text>
+				<view class="retry-button" @click="handleRetry">重新加载</view>
+			</view>
+
+			<view v-else>
+				<view class="section">
+					<view class="section-header">
+						<text class="section-title">设备状态分布</text>
+						<text class="section-subtitle">总计 {{ totalDevicesDisplay }} 台</text>
+					</view>
+					<view class="donut-layout">
+						<view class="donut-visual">
+							<gcanvas v-if="gcanvasSupported" ref="statusCanvasRef" class="donut-canvas"
+								:style="donutCanvasStyle"></gcanvas>
+							<view v-else class="donut-fallback">
+								<text class="donut-fallback-text">需重建运行基座</text>
+							</view>
+							<view class="donut-center">
+								<text class="donut-center-label">{{ gcanvasSupported ? '状态' : '模块' }}</text>
+								<text class="donut-center-value">{{ totalDevicesDisplay }}</text>
+							</view>
+						</view>
+						<view class="donut-legend">
+							<view class="donut-legend-item" v-for="status in deviceUnitStatsView" :key="status.rawName">
+								<view class="donut-swatch" :style="{ backgroundColor: status.barColor }"></view>
+								<text class="donut-legend-name">{{ status.name }}</text>
+								<text class="donut-legend-value">{{ status.value }} ({{ status.percent }}%)</text>
+							</view>
+							<text v-if="deviceUnitStatsView.length === 0" class="donut-empty">暂无数据</text>
+						</view>
+					</view>
+				</view>
+
+				<view class="section">
+					<view class="section-header">
+						<text class="section-title">设备类型占比</text>
+						<text class="section-subtitle">类型数 {{ deviceTypeStatsView.length }}</text>
+					</view>
+					<view class="donut-layout">
+						<view class="donut-visual">
+							<gcanvas v-if="gcanvasSupported" ref="typeCanvasRef" class="donut-canvas"
+								:style="donutCanvasStyle"></gcanvas>
+							<view v-else class="donut-fallback">
+								<text class="donut-fallback-text">需重建运行基座</text>
+							</view>
+							<view class="donut-center">
+								<text class="donut-center-label">{{ gcanvasSupported ? '类型' : '模块' }}</text>
+								<text class="donut-center-value">{{ typeDonutTotal }}</text>
+							</view>
+						</view>
+						<view class="donut-legend">
+							<view class="donut-legend-item" v-for="type in deviceTypeStatsView" :key="type.name">
+								<view class="donut-swatch" :style="{ backgroundColor: type.barColor }"></view>
+								<text class="donut-legend-name">{{ type.name }}</text>
+								<text class="donut-legend-value">{{ type.value }} ({{ type.percent }}%)</text>
+							</view>
+							<text v-if="deviceTypeStatsView.length === 0" class="donut-empty">暂无数据</text>
+						</view>
+					</view>
+				</view>
+
+				<view class="section">
+					<view class="section-header">
+						<text class="section-title">部门配备概览</text>
+						<text class="section-subtitle">在岗人员 {{ totalWorkersDisplay }} 人</text>
+					</view>
+					<view class="department-list">
+						<view class="department-card" v-for="dept in departmentStatsView" :key="dept.name"
+							:style="{ backgroundColor: dept.backgroundColor, borderColor: dept.borderColor }">
+							<view class="department-header">
+								<text class="department-name">{{ dept.name }}</text>
+								<text class="department-meta">{{ dept.workerCount }} 人</text>
+							</view>
+							<view class="department-body">
+								<text class="department-count" :style="{ color: dept.barColor }">设备
+									{{ dept.deviceCount }} 台</text>
+								<view class="progress progress-thin">
+									<view class="progress-bar"
+										:style="{ width: dept.ratio + '%', backgroundColor: dept.barColor }"></view>
+								</view>
+							</view>
+						</view>
+					</view>
+				</view>
+
+				<view class="section">
+					<view class="section-header">
+						<text class="section-title">月度进出统计</text>
+						<text class="section-subtitle">近 12 个月</text>
+					</view>
+					<view class="monthly-list">
+						<view class="monthly-item" v-for="month in monthlyStatsView" :key="month.label">
+							<view class="monthly-top">
+								<text class="monthly-label">{{ month.label }}</text>
+								<text class="monthly-total">{{ month.total }} 台</text>
+							</view>
+							<view class="monthly-compare-bar" v-if="month.total > 0">
+								<view class="compare-segment compare-in"
+									:style="{ flex: month.inCount, backgroundColor: '#4DA3FF' }">
+									<text v-if="month.inCount > 0" class="compare-text">{{ month.inCount }} ({{ month.inPercent }}%)</text>
+								</view>
+								<view class="compare-segment compare-out"
+									:style="{ flex: month.outCount, backgroundColor: '#FFB020'}">
+									<text v-if="month.outCount > 0" class="compare-text">{{ month.outCount }} ({{ month.outPercent }}%)</text>
+								</view>
+							</view>
+							<view class="monthly-compare-bar empty" v-else>
+								<text class="compare-text-empty">本月暂无出入库记录</text>
+							</view>
+							<view class="monthly-legend">
+								<view class="legend-item">
+									<view class="legend-dot legend-in"></view>
+									<text class="legend-text">入库 {{ month.inCount }}</text>
+								</view>
+								<view class="legend-item">
+									<view class="legend-dot legend-out"></view>
+									<text class="legend-text">出库 {{ month.outCount }}</text>
+								</view>
+							</view>
+						</view>
+					</view>
+				</view>
+			</view>
+		</view>
+	</scroll-view>
 </template>
 
 <script setup>
-	function goToInventory() {
-		uni.navigateTo({
-			url: '/pages/inventory/inventory-barcode',
-			success: () => {
-				console.log('跳转到盘存页面成功')
-			},
-			fail: (err) => {
-				console.log('跳转失败:', err)
-				uni.showToast({
-					title: '页面跳转失败',
-					icon: 'none'
-				})
-			}
-		})
-	}
+	import {
+		ref,
+		computed,
+		nextTick,
+		watch
+	} from 'vue'
+	import {
+		onLoad,
+		onShow,
+		onReady
+	} from '@dcloudio/uni-app'
+	import {
+		dashboard
+	} from '../../api/urlList.js'
+	import {
+		enable as enableGCanvas,
+		WeexBridge
+	} from '../../utils/gcanvas/index.js'
 
-	function goToSettings() {
-		uni.navigateTo({
-			url: '/pages/set/set',
-			success: () => {
-				console.log('跳转到设置页面成功')
-			},
-			fail: (err) => {
-				console.log('跳转失败:', err)
-				uni.showToast({
-					title: '页面跳转失败',
-					icon: 'none'
-				})
-			}
-		})
+	const loading = ref(true)
+	const fetchError = ref('')
+	const statusCanvasRef = ref(null)
+	const typeCanvasRef = ref(null)
+	const donutCanvasStyle = {
+		width: '144px',
+		height: '144px'
 	}
-	const goToDevice = () => {
-		uni.switchTab({
+	const gcanvasSupported = ref(
+		typeof WeexBridge.isAvailable === 'function' && WeexBridge.isAvailable()
+	)
+	let gcanvasUnavailable = !gcanvasSupported.value
+	let gcanvasUnavailableLogged = false
+	const dashboardPayload = ref({
+		deviceBasicInfoStats: {},
+		deviceUnitStats: [],
+		deviceTypeStats: [],
+		departmentStats: {},
+		monthlyInventoryStats: []
+	})
+	const lastTimestamp = ref('')
+
+	const quickActions = [{
+			key: 'device',
+			label: '查询设备',
+			desc: '快速跳转设备列表',
+			badge: '高频',
+			type: 'switchTab',
 			url: '/pages/device/device'
+		},
+		{
+			key: 'accept',
+			label: '验收设备',
+			desc: '执行入库验收流程',
+			badge: '入库',
+			type: 'switchTab',
+			url: '/pages/accept/accept'
+		},
+		{
+			key: 'maintenance',
+			label: '维护设备',
+			desc: '设备保养与报修',
+			badge: '维护',
+			type: 'navigateTo',
+			url: '/pages/maintenance/maintenance'
+		},
+		{
+			key: 'help',
+			label: '帮助中心',
+			desc: '查看使用指南',
+			badge: '指引',
+			type: 'navigateTo',
+			url: '/pages/help/help'
+		}
+	]
+
+	onShow(() => {
+		fetchDashboard()
+	})
+
+	const handleAction = (action) => {
+		if (!action || !action.url) {
+			return
+		}
+		if (action.type === 'switchTab') {
+			uni.switchTab({
+				url: action.url
+			})
+			return
+		}
+		uni.navigateTo({
+			url: action.url,
+			fail: () => {
+				uni.showToast({
+					title: '页面跳转失败',
+					icon: 'none'
+				})
+			}
 		})
 	}
 
-	function toLogin() {
-		uni.navigateTo({
-			url: '/pages/login/login'
+	const statusNameMap = {
+		IN: '在库',
+		OUT: '出库',
+		MAINTAIN: '维护',
+		SCRAPPED: '报废',
+		LOST: '丢失'
+	}
+
+	const statusColorMap = {
+		IN: {
+			backgroundColor: '#18212B',
+			borderColor: '#34414F',
+			barColor: '#4DA3FF'
+		},
+		OUT: {
+			backgroundColor: '#18212B',
+			borderColor: '#34414F',
+			barColor: '#FFB020'
+		},
+		MAINTAIN: {
+			backgroundColor: '#18212B',
+			borderColor: '#34414F',
+			barColor: '#F5B301'
+		},
+		SCRAPPED: {
+			backgroundColor: '#18212B',
+			borderColor: '#34414F',
+			barColor: '#FF5A5F'
+		},
+		LOST: {
+			backgroundColor: '#18212B',
+			borderColor: '#34414F',
+			barColor: '#C084FC'
+		},
+		default: {
+			backgroundColor: '#18212B',
+			borderColor: '#34414F',
+			barColor: '#A9B4C0'
+		}
+	}
+
+	const typePalette = ['#4DA3FF', '#32D583', '#FFB020', '#C084FC', '#FF5A5F', '#A9B4C0']
+	const departmentPalette = ['#32D583', '#4DA3FF', '#FFB020', '#C084FC', '#FF5A5F', '#A9B4C0']
+
+	const hexToRgba = (hex, alpha = 1) => {
+		if (!hex) return `rgba(0,0,0,${alpha})`
+		let normalized = hex.replace('#', '')
+		if (normalized.length === 3) {
+			normalized = normalized.split('').map(char => char + char).join('')
+		}
+		const bigint = parseInt(normalized, 16)
+		const r = (bigint >> 16) & 255
+		const g = (bigint >> 8) & 255
+		const b = bigint & 255
+		return `rgba(${r}, ${g}, ${b}, ${alpha})`
+	}
+
+	const formatNumber = (value) => {
+		if (value === undefined || value === null) {
+			return '0'
+		}
+		const numberValue = Number(value)
+		if (Number.isNaN(numberValue)) {
+			return '0'
+		}
+		return numberValue.toLocaleString('zh-CN')
+	}
+
+	const fetchDashboard = async () => {
+		loading.value = true
+		fetchError.value = ''
+		try {
+			const res = await dashboard()
+			if (res.code !== 200) {
+				throw new Error(res.message || '仪表盘数据获取失败')
+			}
+			dashboardPayload.value = {
+				deviceBasicInfoStats: res.data?.deviceBasicInfoStats || {},
+				deviceUnitStats: res.data?.deviceUnitStats || [],
+				deviceTypeStats: res.data?.deviceTypeStats || [],
+				departmentStats: res.data?.departmentStats || {},
+				monthlyInventoryStats: res.data?.monthlyInventoryStats || []
+			}
+			lastTimestamp.value = res.timestamp || ''
+		} catch (error) {
+			console.log('仪表盘加载失败', error)
+			fetchError.value = error?.message || '仪表盘数据加载失败'
+		} finally {
+			loading.value = false
+			scheduleDonutChartsDraw()
+		}
+	}
+
+	onLoad(() => {
+		fetchDashboard()
+	})
+
+	const basicInfo = computed(() => dashboardPayload.value.deviceBasicInfoStats || {})
+	const totalDevices = computed(() => Number(basicInfo.value.totalDevices) || 0)
+	const totalWorkers = computed(() => Number(basicInfo.value.totalWorkers) || 0)
+	const averageDevicesPerWorker = computed(() => {
+		if (!totalWorkers.value) {
+			return '0.0'
+		}
+		return (totalDevices.value / totalWorkers.value).toFixed(1)
+	})
+
+	const totalDevicesDisplay = computed(() => formatNumber(totalDevices.value))
+	const totalWorkersDisplay = computed(() => formatNumber(totalWorkers.value))
+
+	const lastUpdateDisplay = computed(() => {
+		if (!lastTimestamp.value) {
+			return '数据更新时间 --'
+		}
+		return `数据更新时间 ${lastTimestamp.value}`
+	})
+
+	const heroMeta = computed(() => {
+		if (loading.value) {
+			return '仪表盘数据加载中...'
+		}
+		if (fetchError.value) {
+			return fetchError.value
+		}
+		return lastUpdateDisplay.value
+	})
+
+	const summaryCards = computed(() => {
+		const info = basicInfo.value
+		const warningCount = (Number(info.expiringSoonDevices) || 0) + (Number(info.expiredDevices) || 0)
+		return [{
+				key: 'totalDevices',
+				label: '设备总量',
+				value: formatNumber(totalDevices.value),
+				desc: `未绑定 ${formatNumber(info.unboundDevices ?? 0)} 台`,
+				badge: '总览',
+				badgeType: 'primary'
+			},
+			{
+				key: 'inStockDevices',
+				label: '在库设备',
+				value: formatNumber(info.inStockDevices ?? 0),
+				desc: `出库 ${formatNumber(info.outStockDevices ?? 0)} 台`,
+				badge: '库存',
+				badgeType: 'info'
+			},
+			{
+				key: 'maintenanceDevices',
+				label: '维护中',
+				value: formatNumber(info.maintenanceDevices ?? 0),
+				desc: `报废 ${formatNumber(info.scrappedDevices ?? 0)} 台`,
+				badge: '维护',
+				badgeType: 'warning'
+			},
+			{
+				key: 'safety',
+				label: '有效期预警',
+				value: formatNumber(warningCount),
+				desc: `已过期 ${formatNumber(info.expiredDevices ?? 0)} 台`,
+				badge: warningCount > 0 ? '预警' : '正常',
+				badgeType: warningCount > 0 ? 'danger' : 'success'
+			},
+			{
+				key: 'workers',
+				label: '在岗人员',
+				value: formatNumber(totalWorkers.value),
+				desc: `人均 ${averageDevicesPerWorker.value} 台`,
+				badge: '人员',
+				badgeType: 'info'
+			}
+		]
+	})
+
+	const deviceUnitStatsView = computed(() => {
+		const list = dashboardPayload.value.deviceUnitStats || []
+		const total = list.reduce((sum, item) => sum + (Number(item.value) || 0), 0)
+		return list.map((item) => {
+			const value = Number(item.value) || 0
+			const color = statusColorMap[item.name] || statusColorMap.default
+			return {
+				rawName: item.name || '',
+				name: statusNameMap[item.name] || item.name || '未知',
+				value,
+				percent: total > 0 ? Math.round((value / total) * 100) : 0,
+				backgroundColor: color.backgroundColor,
+				borderColor: color.borderColor,
+				barColor: color.barColor
+			}
 		})
+	})
+
+	const deviceTypeStatsView = computed(() => {
+		const list = dashboardPayload.value.deviceTypeStats || []
+		const total = list.reduce((sum, item) => sum + (Number(item.value) || 0), 0)
+		return list.map((item, index) => {
+			const value = Number(item.value) || 0
+			const color = typePalette[index % typePalette.length]
+			return {
+				name: item.name || '未知类型',
+				value,
+				percent: total > 0 ? Math.round((value / total) * 100) : 0,
+				barColor: color,
+				backgroundColor: '#18212B',
+				borderColor: '#34414F'
+			}
+		})
+	})
+
+	const typeDonutTotal = computed(() => {
+		return formatNumber(deviceTypeStatsView.value.reduce((sum, item) => sum + item.value, 0))
+	})
+
+	const departmentStatsView = computed(() => {
+		const stats = dashboardPayload.value.departmentStats || {}
+		const names = stats.departmentNameList || []
+		const workers = stats.workerCountList || []
+		const devices = stats.deviceCountList || []
+		const maxDevice = Math.max(...devices.map(n => Number(n) || 0), 1)
+		return names.map((name, index) => {
+			const worker = Number(workers[index]) || 0
+			const device = Number(devices[index]) || 0
+			const color = departmentPalette[index % departmentPalette.length]
+			return {
+				name: name || '未命名部门',
+				workerCount: worker,
+				deviceCount: device,
+				ratio: maxDevice ? Math.round((device / maxDevice) * 100) : 0,
+				barColor: color,
+				backgroundColor: '#18212B',
+				borderColor: '#34414F'
+			}
+		})
+	})
+
+	const monthlyStatsView = computed(() => {
+		const list = dashboardPayload.value.monthlyInventoryStats || []
+		return list.map(item => {
+			const inCount = Number(item.inCount) || 0
+			const outCount = Number(item.outCount) || 0
+			const total = inCount + outCount
+			return {
+				label: `${item.month}月`,
+				inCount,
+				outCount,
+				total,
+				inPercent: total > 0 ? Math.round((inCount / total) * 100) : 0,
+				outPercent: total > 0 ? Math.round((outCount / total) * 100) : 0
+			}
+		})
+	})
+
+	const donutCanvasBindings = {
+		status: {
+			canvasRef: statusCanvasRef,
+			element: null,
+			context: null
+		},
+		type: {
+			canvasRef: typeCanvasRef,
+			element: null,
+			context: null
+		}
+	}
+
+	const getDonutContext = (chartKey) => {
+		const binding = donutCanvasBindings[chartKey]
+		if (!binding) {
+			return null
+		}
+		if (typeof WeexBridge.isAvailable !== 'function' || !WeexBridge.isAvailable()) {
+			gcanvasUnavailable = true
+			if (!gcanvasUnavailableLogged) {
+				gcanvasUnavailableLogged = true
+				console.log('GCanvas 不可用：请重新制作包含 nvue Canvas 模块的自定义运行基座')
+			}
+			return null
+		}
+		gcanvasUnavailable = false
+		const canvasElement = binding.canvasRef.value?.$el || binding.canvasRef.value
+		if (!canvasElement || !canvasElement.ref) {
+			return null
+		}
+		if (binding.element === canvasElement && binding.context) {
+			return binding.context
+		}
+
+		try {
+			const canvas = enableGCanvas(canvasElement, {
+				bridge: WeexBridge,
+				clearColor: '#121820'
+			})
+			binding.element = canvasElement
+			binding.context = canvas.getContext('2d')
+			return binding.context
+		} catch (error) {
+			binding.element = null
+			binding.context = null
+			console.log(`GCanvas ${chartKey} 初始化失败`, error)
+			return null
+		}
+	}
+
+	const drawDonutChart = (chartKey, entries) => {
+		const values = (entries || []).filter(item => Number(item.value) > 0)
+		const total = values.reduce((sum, item) => sum + Number(item.value), 0)
+		const context = getDonutContext(chartKey)
+		if (!context) {
+			return false
+		}
+
+		try {
+			const size = 144
+			const center = size / 2
+			const radius = 50
+			const lineWidth = 16
+			context.clearRect(0, 0, size, size)
+			context.setLineWidth(lineWidth)
+			context.setLineCap('butt')
+			context.setStrokeStyle('#283440')
+			context.beginPath()
+			context.arc(center, center, radius, 0, Math.PI * 2, false)
+			context.stroke()
+
+			if (total > 0) {
+				let startAngle = -Math.PI / 2
+				values.forEach((item) => {
+					const sweep = (Number(item.value) / total) * Math.PI * 2
+					const endAngle = startAngle + sweep
+					context.setStrokeStyle(item.barColor || '#A9B4C0')
+					context.beginPath()
+					context.arc(center, center, radius, startAngle, endAngle, false)
+					context.stroke()
+					startAngle = endAngle
+				})
+			}
+			context.draw(false)
+			return true
+		} catch (error) {
+			const binding = donutCanvasBindings[chartKey]
+			binding.element = null
+			binding.context = null
+			console.log(`GCanvas ${chartKey} 绘制失败`, error)
+			return false
+		}
+	}
+
+	const drawDonutCharts = () => {
+		const statusDrawn = drawDonutChart('status', deviceUnitStatsView.value)
+		const typeDrawn = drawDonutChart('type', deviceTypeStatsView.value)
+		return statusDrawn && typeDrawn
+	}
+
+	const scheduleDonutChartsDraw = (attempt = 0) => {
+		nextTick(() => {
+			const ready = drawDonutCharts()
+			if (!ready && !gcanvasUnavailable && attempt < 2) {
+				setTimeout(() => scheduleDonutChartsDraw(attempt + 1), 80)
+			}
+		})
+	}
+
+	onReady(() => {
+		scheduleDonutChartsDraw()
+	})
+
+	watch(deviceUnitStatsView, () => {
+		nextTick(() => drawDonutChart('status', deviceUnitStatsView.value))
+	}, { deep: true })
+
+	watch(deviceTypeStatsView, () => {
+		nextTick(() => drawDonutChart('type', deviceTypeStatsView.value))
+	}, { deep: true })
+
+	const handleRetry = () => {
+		if (!loading.value) {
+			fetchDashboard()
+		}
 	}
 </script>
 
 <style>
-	.container {
+	.page {
 		flex: 1;
-		background-color: #f5f5f5;
-		padding: 40rpx;
+		background-color: #f2f6ff;
+		padding: 32rpx 40rpx 10rpx;
 	}
 
-	.header {
-		text-align: center;
-		margin-bottom: 80rpx;
+	.hero-card {
+		background-color: #2f85fc;
+		border-radius: 8px;
+		padding: 48rpx;
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		margin-bottom: 32rpx;
 	}
 
-	.title {
+
+	.hero-text {
+		flex: 1;
+	}
+
+	.hero-title {
 		font-size: 48rpx;
-		font-weight: bold;
-		color: #2F85FC;
-		display: block;
+		font-weight: 700;
+		color: #ffffff;
+		margin-bottom: 12rpx;
+	}
+
+	.hero-subtitle {
+		font-size: 28rpx;
+		color: rgba(255, 255, 255, 0.85);
+		margin-bottom: 24rpx;
+	}
+
+	.hero-total {
+		font-size: 40rpx;
+		font-weight: 600;
+		color: #ffffff;
 		margin-bottom: 20rpx;
 	}
 
-	.subtitle {
-		font-size: 28rpx;
-		color: #666;
+	.hero-meta {
+		font-size: 24rpx;
+		color: rgba(255, 255, 255, 0.85);
 	}
 
-	.grid-container {
-		display: flex;
-		flex-wrap: wrap;
-		flex-direction: row;
-		background-color: #fff;
-		border-radius: 16rpx;
-		overflow: hidden;
-		box-shadow: 0 4rpx 12rpx rgba(0, 0, 0, 0.1);
-		padding: 20rpx;
+	.hero-illustration {
+		width: 160rpx;
+		height: 160rpx;
+		margin-left: 24rpx;
+		opacity: 0.85;
 	}
 
-	.grid-item {
-		width: 190rpx;
-		height: 220rpx;
-		display: flex;
-		flex-direction: column;
+	.loading-state,
+	.error-state {
+		background-color: #ffffff;
+		border-radius: 8px;
+		padding: 80rpx 40rpx;
 		align-items: center;
 		justify-content: center;
-		margin: 10rpx;
-		background-color: #f8f9fa;
-		border-radius: 12rpx;
-		border: 1rpx solid #e9ecef;
+		margin-bottom: 32rpx;
 	}
 
-	.grid-item:active {
-		background-color: #e9ecef;
-		transform: scale(0.95);
+	.loading-text {
+		font-size: 28rpx;
+		color: #4d5875;
 	}
 
-	.grid-icon {
-		font-size: 48rpx;
+	.error-text {
+		font-size: 28rpx;
+		color: #d9534f;
+		margin-bottom: 32rpx;
+		text-align: center;
+	}
+
+	.retry-button {
+		background-color: #2f85fc;
+		color: #ffffff;
+		padding: 20rpx 60rpx;
+		border-radius: 0px;
+		font-size: 28rpx;
+	}
+
+	.summary-section {
+		display: flex;
+		flex-direction: row;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		margin-bottom: 32rpx;
+	}
+
+	.summary-card {
+		width: 48%;
+		min-width: 320rpx;
+		background-color: #ffffff;
+		border-radius: 8px;
+		padding: 32rpx;
+		margin-bottom: 24rpx;
+		display: flex;
+		flex-direction: column;
+	}
+
+	.summary-card-header {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		margin-bottom: 24rpx;
+	}
+
+	.summary-label {
+		font-size: 28rpx;
+		color: #4d5875;
+	}
+
+	.summary-badge {
+		padding: 8rpx 20rpx;
+		border-radius: 0px;
+		font-size: 22rpx;
+		color: #ffffff;
+	}
+
+	.badge-primary {
+		background-color: #2f85fc;
+	}
+
+	.badge-info {
+		background-color: #36b0ff;
+	}
+
+	.badge-warning {
+		background-color: #f59e0b;
+	}
+
+	.badge-success {
+		background-color: #29cc7a;
+	}
+
+	.badge-danger {
+		background-color: #d9534f;
+	}
+
+	.summary-value {
+		font-size: 44rpx;
+		font-weight: 600;
+		color: #1b1f2f;
+		margin-bottom: 12rpx;
+	}
+
+	.summary-desc {
+		font-size: 24rpx;
+		color: #7c88a4;
+	}
+
+	.section {
+		background-color: #ffffff;
+		border-radius: 8px;
+		padding: 32rpx;
+		margin-bottom: 32rpx;
+	}
+
+	.section-header {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		margin-bottom: 24rpx;
+	}
+
+	.section-title {
+		font-size: 32rpx;
+		font-weight: 600;
+		color: #1b1f2f;
+	}
+
+	.section-subtitle {
+		font-size: 24rpx;
+		color: #7c88a4;
+	}
+
+	.status-list {
+		display: flex;
+		flex-direction: column;
+		gap: 20rpx;
+	}
+
+	.status-item {
+		display: flex;
+		flex-direction: column;
+		padding: 24rpx;
+		border-radius: 8px;
+		border-width: 1rpx;
+		border-style: solid;
+		margin: 10rpx 0;
+	}
+
+	.status-head {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		margin-bottom: 12rpx;
+	}
+
+	.status-name {
+		font-size: 28rpx;
+		color: #1b1f2f;
+	}
+
+	.status-count {
+		font-size: 26rpx;
+		color: #4d5875;
+	}
+
+	.progress {
+		height: 16rpx;
+		background-color: #ecf1ff;
+		border-radius: 0px;
+		overflow: hidden;
+		margin-bottom: 12rpx;
+	}
+
+	.progress-bar {
+		height: 100%;
+		border-radius: 0px;
+	}
+
+	.status-percent {
+		font-size: 22rpx;
+		color: #7c88a4;
+	}
+
+	.progress-thin {
+		height: 12rpx;
+	}
+
+	.type-list {
+		display: flex;
+		flex-direction: column;
+		gap: 20rpx;
+	}
+
+	.type-card {
+		display: flex;
+		flex-direction: column;
+		padding: 24rpx;
+		border-radius: 8px;
+		border-width: 1rpx;
+		border-style: solid;
+		margin: 10rpx 0;
+	}
+
+	.type-card-head {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		margin-bottom: 12rpx;
+	}
+
+	.type-name {
+		font-size: 28rpx;
+		color: #1b1f2f;
+	}
+
+	.type-count {
+		font-size: 26rpx;
+		color: #4d5875;
+	}
+
+	.department-list {
+		display: flex;
+		flex-direction: column;
+		gap: 20rpx;
+	}
+
+	.department-card {
+		border-radius: 8px;
+		padding: 24rpx;
+		border-width: 1rpx;
+		border-style: solid;
+		margin: 10rpx 0;
+	}
+
+	.department-body {
+		display: flex;
+		flex-direction: column;
+		gap: 12rpx;
+	}
+
+	.department-header {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
 		margin-bottom: 16rpx;
 	}
 
-	.grid-text {
+	.department-name {
+		font-size: 28rpx;
+		color: #1b1f2f;
+	}
+
+	.department-meta {
 		font-size: 24rpx;
-		color: #333;
+		color: #7c88a4;
+	}
+
+	.department-count {
+		font-size: 26rpx;
+		margin-bottom: 12rpx;
+	}
+
+	.action-grid {
+		display: flex;
+		flex-direction: row;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		row-gap: 24rpx;
+		column-gap: 24rpx;
+	}
+
+	.action-card {
+		flex: 2;
+		height: 220rpx;
+		border-radius: 8px;
+		padding: 32rpx 28rpx;
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		justify-content: space-between;
+		border: 1rpx solid transparent;
+		margin: 10rpx;
+		box-sizing: border-box;
+		transition: none;
+	}
+
+	.action-card:active {
+		transform: none;
+	}
+
+	.action-head {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		flex: 1;
+	}
+
+	.action-icon-wrap {
+		width: 80rpx;
+		height: 80rpx;
+		border-radius: 8px;
+		background-color: rgba(47, 133, 252, 0.12);
+		align-items: center;
+		justify-content: center;
+		display: flex;
+		margin: 10rpx;
+	}
+
+	.action-icon {
+		font-size: 48rpx;
+	}
+
+	.action-badge {
+		font-size: 22rpx;
+		padding: 8rpx 20rpx;
+		border-radius: 0px;
+		border-width: 1rpx;
+		border-style: solid;
+	}
+
+	.action-body {
+		display: flex;
+		flex-direction: column;
+		gap: 12rpx;
+		flex: 1;
+	}
+
+	.action-body text {
+		line-height: 36rpx;
+	}
+
+	.action-label {
+		font-size: 30rpx;
+		font-weight: 600;
+		color: #1b1f2f;
+	}
+
+	.action-label-row {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		gap: 16rpx;
+	}
+
+	.action-chip {
+		font-size: 22rpx;
+		color: #2f85fc;
+		background-color: rgba(47, 133, 252, 0.12);
+		padding: 6rpx 16rpx;
+		border-radius: 0px;
+	}
+
+	.action-desc {
+		font-size: 24rpx;
+		color: #6c7a96;
+	}
+
+	.monthly-list {
+		display: flex;
+		flex-direction: column;
+		gap: 16rpx;
+	}
+
+	.monthly-item {
+		border-radius: 8px;
+		padding: 24rpx;
+		border: 1rpx solid #e5ecff;
+		background-color: #f7f9ff;
+		margin: 10rpx 0;
+	}
+
+	.monthly-top {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		margin-bottom: 16rpx;
+	}
+
+	.monthly-label {
+		font-size: 28rpx;
+		color: #1b1f2f;
+	}
+
+	.monthly-total {
+		font-size: 26rpx;
+		color: #4d5875;
+	}
+
+	.monthly-compare-bar {
+		flex-direction: row;
+		height: 40rpx;
+		border-radius: 8px;
+		overflow: hidden;
+		margin-bottom: 16rpx;
+	}
+
+	.monthly-compare-bar.empty {
+		background-color: #f0f0f0;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.compare-segment {
+		height: 100%;
+		justify-content: center;
+		align-items: center;
+	}
+
+	.compare-in {
+		margin-right: 2rpx;
+	}
+
+	.compare-out {
+		margin-left: 2rpx;
+	}
+
+	.compare-text {
+		font-size: 22rpx;
+		color: #ffffff;
 		text-align: center;
-		font-weight: 800;
+	}
+
+	.compare-text-empty {
+		font-size: 22rpx;
+		color: #999;
+	}
+
+	.monthly-legend {
+		flex-direction: row;
+		justify-content: space-around;
+	}
+
+	.legend-item {
+		flex-direction: row;
+		align-items: center;
+	}
+
+	.legend-dot {
+		width: 16rpx;
+		height: 16rpx;
+		border-radius: 0px;
+		margin-right: 8rpx;
+	}
+
+	.legend-text {
+		font-size: 22rpx;
+		color: #7c88a4;
+	}
+
+	/* Industrial PDA dark theme */
+	.page {
+		background-color: #0B0F14;
+		padding: 16px;
+	}
+
+	.hero-card {
+		background-color: #121820;
+		background-image: none;
+		border-width: 1px;
+		border-style: solid;
+		border-color: #34414F;
+		border-radius: 8px;
+		padding: 24px;
+		margin-bottom: 16px;
+	}
+
+	.hero-title {
+		font-size: 24px;
+		color: #F4F7FA;
+		margin-bottom: 8px;
+	}
+
+	.hero-subtitle {
+		font-size: 16px;
+		color: #A9B4C0;
+		margin-bottom: 16px;
+	}
+
+	.hero-total {
+		font-family: monospace;
+		font-size: 24px;
+		color: #F5B301;
+		margin-bottom: 8px;
+	}
+
+	.hero-meta {
+		font-family: monospace;
+		font-size: 14px;
+		color: #A9B4C0;
+	}
+
+	.loading-state,
+	.error-state {
+		background-color: #121820;
+		border-width: 1px;
+		border-style: solid;
+		border-color: #34414F;
+		border-radius: 8px;
+		padding: 32px 16px;
+		margin-bottom: 16px;
+	}
+
+	.loading-text {
+		font-size: 16px;
+		color: #A9B4C0;
+	}
+
+	.error-text {
+		font-size: 16px;
+		color: #FF5A5F;
+		margin-bottom: 16px;
+	}
+
+	.retry-button {
+		height: 48px;
+		padding: 0 24px;
+		background-color: #F5B301;
+		border-radius: 0px;
+		font-size: 16px;
+		font-weight: 600;
+		color: #0B0F14;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.summary-section {
+		display: flex;
+		flex-direction: row;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		margin-bottom: 0px;
+	}
+
+	.summary-card {
+		width: 48%;
+		min-width: 0px;
+		flex-grow: 0;
+		flex-shrink: 0;
+		flex-basis: auto;
+		box-sizing: border-box;
+		background-color: #121820;
+		border-width: 1px;
+		border-style: solid;
+		border-color: #34414F;
+		border-radius: 8px;
+		padding: 16px;
+		margin-bottom: 16px;
+		box-shadow: none;
+	}
+
+	.summary-card-header {
+		margin-bottom: 16px;
+	}
+
+	.summary-label,
+	.summary-desc,
+	.section-subtitle,
+	.department-meta,
+	.action-desc,
+	.legend-text {
+		color: #C8D0D8;
+	}
+
+	.summary-label {
+		font-size: 14px;
+		color: #F4F7FA;
+	}
+
+	.summary-badge,
+	.action-badge {
+		padding: 8px;
+		border-radius: 0px;
+		font-size: 12px;
+		font-weight: 600;
+		color: #0B0F14;
+		background-color: #F5B301;
+		border-color: #F5B301;
+	}
+
+	.badge-primary,
+	.badge-info,
+	.badge-warning {
+		background-color: #F5B301;
+	}
+
+	.badge-success {
+		background-color: #32D583;
+	}
+
+	.badge-danger {
+		background-color: #FF5A5F;
+	}
+
+	.summary-value {
+		font-family: monospace;
+		font-size: 24px;
+		color: #F4F7FA;
+		margin-bottom: 8px;
+	}
+
+	.summary-desc {
+		font-family: monospace;
+		font-size: 13px;
+		color: #C8D0D8;
+	}
+
+	.section {
+		background-color: #121820;
+		border-width: 1px;
+		border-style: solid;
+		border-color: #34414F;
+		border-radius: 8px;
+		padding: 16px;
+		margin-bottom: 16px;
+		box-shadow: none;
+	}
+
+	.section-header {
+		margin-bottom: 16px;
+	}
+
+	.section-title {
+		font-size: 18px;
+		color: #F4F7FA;
+	}
+
+	.section-subtitle {
+		font-family: monospace;
+		font-size: 13px;
+		color: #C8D0D8;
+	}
+
+	.status-list,
+	.type-list,
+	.department-list,
+	.monthly-list {
+		gap: 0px;
+	}
+
+	.donut-layout {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		width: 100%;
+		height: 144px;
+	}
+
+	.donut-visual {
+		position: relative;
+		width: 144px;
+		height: 144px;
+		flex-grow: 0;
+		flex-shrink: 0;
+		flex-basis: auto;
+	}
+
+	.donut-canvas {
+		width: 144px;
+		height: 144px;
+	}
+
+	.donut-fallback {
+		width: 144px;
+		height: 144px;
+		align-items: center;
+		justify-content: center;
+		background-color: #283440;
+	}
+
+	.donut-fallback-text {
+		font-size: 12px;
+		color: #A9B4C0;
+		text-align: center;
+	}
+
+	.donut-center {
+		position: absolute;
+		left: 32px;
+		top: 48px;
+		width: 80px;
+		height: 48px;
+		align-items: center;
+		justify-content: center;
+		background-color: #121820;
+		border-radius: 0px;
+	}
+
+	.donut-center-label {
+		font-size: 12px;
+		color: #C8D0D8;
+		line-height: 18px;
+	}
+
+	.donut-center-value {
+		font-family: monospace;
+		font-size: 18px;
+		color: #F4F7FA;
+		line-height: 24px;
+	}
+
+	.donut-legend {
+		flex: 1;
+		min-width: 0px;
+		margin-left: 16px;
+	}
+
+	.donut-legend-item {
+		height: 40px;
+		flex-direction: row;
+		align-items: center;
+	}
+
+	.donut-swatch {
+		width: 12px;
+		height: 12px;
+		flex-grow: 0;
+		flex-shrink: 0;
+		border-radius: 0px;
+		margin-right: 8px;
+	}
+
+	.donut-legend-name {
+		flex: 1;
+		min-width: 0px;
+		font-size: 14px;
+		color: #F4F7FA;
+		lines: 1;
+		text-overflow: ellipsis;
+	}
+
+	.donut-legend-value {
+		font-family: monospace;
+		font-size: 12px;
+		color: #C8D0D8;
+		margin-left: 8px;
+	}
+
+	.donut-empty {
+		font-size: 14px;
+		color: #A9B4C0;
+	}
+
+	.status-item,
+	.type-card,
+	.department-card,
+	.monthly-item {
+		background-color: #18212B;
+		border-width: 1px;
+		border-style: solid;
+		border-color: #34414F;
+		border-radius: 8px;
+		padding: 16px;
+		margin: 0 0 8px 0;
+	}
+
+	.status-head,
+	.type-card-head {
+		margin-bottom: 8px;
+	}
+
+	.status-name,
+	.type-name,
+	.department-name,
+	.monthly-label {
+		font-size: 15px;
+		color: #F4F7FA;
+	}
+
+	.status-count,
+	.status-percent,
+	.type-count,
+	.department-count,
+	.department-meta,
+	.monthly-total,
+	.compare-text,
+	.compare-text-empty,
+	.legend-text {
+		font-family: monospace;
+	}
+
+	.status-count,
+	.type-count,
+	.department-count,
+	.monthly-total {
+		font-size: 14px;
+	}
+
+	.status-percent,
+	.compare-text,
+	.compare-text-empty,
+	.legend-text {
+		font-size: 12px;
+	}
+
+	.progress,
+	.progress-bar,
+	.monthly-compare-bar {
+		border-radius: 0px;
+	}
+
+	.progress {
+		height: 8px;
+		background-color: #283440;
+		margin-bottom: 8px;
+	}
+
+	.progress-thin {
+		height: 8px;
+	}
+
+	.department-header {
+		margin-bottom: 8px;
+	}
+
+	.department-body {
+		gap: 8px;
+	}
+
+	.department-count {
+		margin-bottom: 8px;
+	}
+
+	.action-grid {
+		display: flex;
+		flex-direction: row;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		row-gap: 0px;
+		column-gap: 0px;
+	}
+
+	.action-card {
+		width: 48%;
+		flex-grow: 0;
+		flex-shrink: 0;
+		flex-basis: auto;
+		box-sizing: border-box;
+		height: 112px;
+		background-color: #18212B;
+		border-width: 1px;
+		border-style: solid;
+		border-color: #34414F;
+		border-radius: 0px;
+		padding: 16px;
+		margin: 0 0 16px 0;
+		transition: none;
+		box-shadow: none;
+	}
+
+	.action-card:active {
+		background-color: #202B36;
+		transform: none;
+	}
+
+	.action-head {
+		width: 100%;
+		flex-grow: 0;
+		flex-shrink: 0;
+		flex-basis: auto;
+		justify-content: flex-end;
+		margin-bottom: 16px;
+	}
+
+	.action-body {
+		gap: 8px;
+	}
+
+	.action-body text {
+		line-height: 24px;
+	}
+
+	.action-label {
+		font-size: 16px;
+		color: #F4F7FA;
+		lines: 2;
+		text-overflow: clip;
+	}
+
+	.action-desc {
+		font-size: 13px;
+		color: #C8D0D8;
+		lines: 2;
+		text-overflow: clip;
+	}
+
+	.monthly-top,
+	.monthly-compare-bar {
+		margin-bottom: 16px;
+	}
+
+	.monthly-compare-bar {
+		height: 32px;
+		background-color: #283440;
+	}
+
+	.monthly-compare-bar.empty {
+		background-color: #283440;
+	}
+
+	.compare-in,
+	.compare-out {
+		margin: 0px;
+	}
+
+	.compare-text {
+		color: #0B0F14;
+	}
+
+	.compare-text-empty {
+		color: #A9B4C0;
+	}
+
+	.legend-dot {
+		width: 8px;
+		height: 8px;
+		border-radius: 0px;
+		margin-right: 8px;
+	}
+
+	.legend-in {
+		background-color: #4DA3FF;
+	}
+
+	.legend-out {
+		background-color: #FFB020;
 	}
 </style>
