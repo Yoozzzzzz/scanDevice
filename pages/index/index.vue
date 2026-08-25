@@ -57,14 +57,14 @@
 								<text class="donut-center-value">{{ typeDonutTotal }}</text>
 							</view>
 						</view>
-						<view class="donut-legend">
+						<scroll-view class="donut-legend type-donut-legend" scroll-y="true">
 							<view class="donut-legend-item" v-for="type in deviceTypeStatsView" :key="type.name">
 								<view class="donut-swatch" :style="{ backgroundColor: type.barColor }"></view>
 								<text class="donut-legend-name">{{ type.name }}</text>
 								<text class="donut-legend-value">{{ type.value }} ({{ type.percent }}%)</text>
 							</view>
 							<text v-if="deviceTypeStatsView.length === 0" class="donut-empty">暂无数据</text>
-						</view>
+						</scroll-view>
 					</view>
 				</view>
 
@@ -105,11 +105,11 @@
 							</view>
 							<view class="monthly-compare-bar" v-if="month.total > 0">
 								<view class="compare-segment compare-in"
-									:style="{ width: month.inPercent + '%', backgroundColor: '#4DA3FF' }">
+									:style="{ width: month.inPercent + '%', backgroundColor: '#1677FF' }">
 									<text v-if="month.inCount > 0" class="compare-text">{{ month.inCount }} ({{ month.inPercent }}%)</text>
 								</view>
 								<view class="compare-segment compare-out"
-									:style="{ width: month.outPercent + '%', backgroundColor: '#FFB020'}">
+									:style="{ width: month.outPercent + '%', backgroundColor: '#F59E0B'}">
 									<text v-if="month.outCount > 0" class="compare-text">{{ month.outCount }} ({{ month.outPercent }}%)</text>
 								</view>
 							</view>
@@ -227,39 +227,39 @@
 
 	const statusColorMap = {
 		IN: {
-			backgroundColor: '#18212B',
-			borderColor: '#34414F',
-			barColor: '#4DA3FF'
+			backgroundColor: '#FFFFFF',
+			borderColor: '#E2E8F0',
+			barColor: '#1677FF'
 		},
 		OUT: {
-			backgroundColor: '#18212B',
-			borderColor: '#34414F',
-			barColor: '#FFB020'
+			backgroundColor: '#FFFFFF',
+			borderColor: '#E2E8F0',
+			barColor: '#F59E0B'
 		},
 		MAINTAIN: {
-			backgroundColor: '#18212B',
-			borderColor: '#34414F',
-			barColor: '#F5B301'
+			backgroundColor: '#FFFFFF',
+			borderColor: '#E2E8F0',
+			barColor: '#8B5CF6'
 		},
 		SCRAPPED: {
-			backgroundColor: '#18212B',
-			borderColor: '#34414F',
-			barColor: '#FF5A5F'
+			backgroundColor: '#FFFFFF',
+			borderColor: '#E2E8F0',
+			barColor: '#DC2626'
 		},
 		LOST: {
-			backgroundColor: '#18212B',
-			borderColor: '#34414F',
-			barColor: '#C084FC'
+			backgroundColor: '#FFFFFF',
+			borderColor: '#E2E8F0',
+			barColor: '#8B5CF6'
 		},
 		default: {
-			backgroundColor: '#18212B',
-			borderColor: '#34414F',
-			barColor: '#A9B4C0'
+			backgroundColor: '#FFFFFF',
+			borderColor: '#E2E8F0',
+			barColor: '#64748B'
 		}
 	}
 
-	const typePalette = ['#4DA3FF', '#32D583', '#FFB020', '#C084FC', '#FF5A5F', '#A9B4C0']
-	const departmentPalette = ['#32D583', '#4DA3FF', '#FFB020', '#C084FC', '#FF5A5F', '#A9B4C0']
+	const typePalette = ['#1677FF', '#16A34A', '#F59E0B', '#8B5CF6', '#DC2626', '#64748B']
+	const departmentPalette = ['#16A34A', '#1677FF', '#F59E0B', '#8B5CF6', '#DC2626', '#64748B']
 
 	const hexToRgba = (hex, alpha = 1) => {
 		if (!hex) return `rgba(0,0,0,${alpha})`
@@ -418,8 +418,8 @@
 				value,
 				percent: total > 0 ? Math.round((value / total) * 100) : 0,
 				barColor: color,
-				backgroundColor: '#18212B',
-				borderColor: '#34414F'
+				backgroundColor: '#FFFFFF',
+				borderColor: '#E2E8F0'
 			}
 		})
 	})
@@ -431,7 +431,7 @@
 	const donutStyle = (entries) => {
 		const total = entries.reduce((sum, item) => sum + item.value, 0)
 		if (!total) {
-			return { background: '#283440' }
+			return { background: '#E2E8F0' }
 		}
 		let degree = 0
 		const stops = entries.filter(item => item.value > 0).map(item => {
@@ -451,7 +451,6 @@
 		const names = stats.departmentNameList || []
 		const workers = stats.workerCountList || []
 		const devices = stats.deviceCountList || []
-		const maxDevice = Math.max(...devices.map(n => Number(n) || 0), 1)
 		return names.map((name, index) => {
 			const worker = Number(workers[index]) || 0
 			const device = Number(devices[index]) || 0
@@ -460,10 +459,10 @@
 				name: name || '未命名部门',
 				workerCount: worker,
 				deviceCount: device,
-				ratio: maxDevice ? Math.round((device / maxDevice) * 100) : 0,
+				ratio: worker > 0 ? Math.min(Math.round((device / worker) * 100), 100) : 0,
 				barColor: color,
-				backgroundColor: '#18212B',
-				borderColor: '#34414F'
+				backgroundColor: '#FFFFFF',
+				borderColor: '#E2E8F0'
 			}
 		})
 	})
@@ -499,12 +498,12 @@
 		height: 100%;
 		box-sizing: border-box;
 		overflow-x: hidden;
-		background-color: #f2f6ff;
+		background-color: #FFFFFF;
 		padding: 32rpx 40rpx 10rpx;
 	}
 
 	.hero-card {
-		background-color: #2f85fc;
+		background-color: #1677FF;
 		border-radius: 8px;
 		padding: 48rpx;
 		flex-direction: row;
@@ -562,18 +561,18 @@
 
 	.loading-text {
 		font-size: 28rpx;
-		color: #4d5875;
+		color: #64748B;
 	}
 
 	.error-text {
 		font-size: 28rpx;
-		color: #d9534f;
+		color: #DC2626;
 		margin-bottom: 32rpx;
 		text-align: center;
 	}
 
 	.retry-button {
-		background-color: #2f85fc;
+		background-color: #1677FF;
 		color: #ffffff;
 		padding: 20rpx 60rpx;
 		border-radius: 0px;
@@ -609,7 +608,7 @@
 
 	.summary-label {
 		font-size: 28rpx;
-		color: #4d5875;
+		color: #64748B;
 	}
 
 	.summary-badge {
@@ -620,11 +619,11 @@
 	}
 
 	.badge-primary {
-		background-color: #2f85fc;
+		background-color: #1677FF;
 	}
 
 	.badge-info {
-		background-color: #36b0ff;
+		background-color: #60A5FA;
 	}
 
 	.badge-warning {
@@ -632,23 +631,23 @@
 	}
 
 	.badge-success {
-		background-color: #29cc7a;
+		background-color: #16A34A;
 	}
 
 	.badge-danger {
-		background-color: #d9534f;
+		background-color: #DC2626;
 	}
 
 	.summary-value {
 		font-size: 44rpx;
 		font-weight: 600;
-		color: #1b1f2f;
+		color: #1F2937;
 		margin-bottom: 12rpx;
 	}
 
 	.summary-desc {
 		font-size: 24rpx;
-		color: #7c88a4;
+		color: #64748B;
 	}
 
 	.section {
@@ -672,13 +671,13 @@
 		flex: 1;
 		font-size: 32rpx;
 		font-weight: 600;
-		color: #1b1f2f;
+		color: #1F2937;
 		min-width: 0;
 	}
 
 	.section-subtitle {
 		font-size: 24rpx;
-		color: #7c88a4;
+		color: #64748B;
 		white-space: nowrap;
 		margin-left: 12px;
 	}
@@ -709,17 +708,17 @@
 
 	.status-name {
 		font-size: 28rpx;
-		color: #1b1f2f;
+		color: #1F2937;
 	}
 
 	.status-count {
 		font-size: 26rpx;
-		color: #4d5875;
+		color: #64748B;
 	}
 
 	.progress {
 		height: 16rpx;
-		background-color: #ecf1ff;
+		background-color: #EAF3FF;
 		border-radius: 0px;
 		overflow: hidden;
 		margin-bottom: 12rpx;
@@ -732,7 +731,7 @@
 
 	.status-percent {
 		font-size: 22rpx;
-		color: #7c88a4;
+		color: #64748B;
 	}
 
 	.progress-thin {
@@ -765,12 +764,12 @@
 
 	.type-name {
 		font-size: 28rpx;
-		color: #1b1f2f;
+		color: #1F2937;
 	}
 
 	.type-count {
 		font-size: 26rpx;
-		color: #4d5875;
+		color: #64748B;
 	}
 
 	.department-list {
@@ -803,12 +802,12 @@
 
 	.department-name {
 		font-size: 28rpx;
-		color: #1b1f2f;
+		color: #1F2937;
 	}
 
 	.department-meta {
 		font-size: 24rpx;
-		color: #7c88a4;
+		color: #64748B;
 	}
 
 	.department-count {
@@ -889,7 +888,7 @@
 	.action-label {
 		font-size: 30rpx;
 		font-weight: 600;
-		color: #1b1f2f;
+		color: #1F2937;
 	}
 
 	.action-label-row {
@@ -901,7 +900,7 @@
 
 	.action-chip {
 		font-size: 22rpx;
-		color: #2f85fc;
+		color: #1677FF;
 		background-color: rgba(47, 133, 252, 0.12);
 		padding: 6rpx 16rpx;
 		border-radius: 0px;
@@ -909,7 +908,7 @@
 
 	.action-desc {
 		font-size: 24rpx;
-		color: #6c7a96;
+		color: #64748B;
 	}
 
 	.monthly-list {
@@ -921,8 +920,8 @@
 	.monthly-item {
 		border-radius: 8px;
 		padding: 24rpx;
-		border: 1rpx solid #e5ecff;
-		background-color: #f7f9ff;
+		border: 1rpx solid #E2E8F0;
+		background-color: #F8FAFC;
 		margin: 10rpx 0;
 	}
 
@@ -936,12 +935,12 @@
 
 	.monthly-label {
 		font-size: 28rpx;
-		color: #1b1f2f;
+		color: #1F2937;
 	}
 
 	.monthly-total {
 		font-size: 26rpx;
-		color: #4d5875;
+		color: #64748B;
 	}
 
 	.monthly-compare-bar {
@@ -1005,57 +1004,72 @@
 
 	.legend-text {
 		font-size: 22rpx;
-		color: #7c88a4;
+		color: #64748B;
 	}
 
 	/* Industrial PDA dark theme */
 	.page {
-		background-color: #0B0F14;
+		background-color: #FFFFFF;
 		padding: 16px;
 	}
 
 	.hero-card {
-		background-color: #121820;
+		background-color: #FFFFFF;
 		background-image: none;
 		border-width: 1px;
 		border-style: solid;
-		border-color: #34414F;
+		border-color: #E2E8F0;
 		border-radius: 8px;
 		padding: 24px;
 		margin-bottom: 16px;
 	}
 
+	.hero-text {
+		width: 100%;
+		min-width: 0;
+	}
+
 	.hero-title {
+		display: block;
 		font-size: 24px;
-		color: #F4F7FA;
+		color: #1F2937;
 		margin-bottom: 8px;
 	}
 
 	.hero-subtitle {
+		display: block;
 		font-size: 16px;
-		color: #A9B4C0;
+		color: #64748B;
 		margin-bottom: 16px;
 	}
 
 	.hero-total {
+		display: block;
+		width: 100%;
+		max-width: 100%;
 		font-family: monospace;
 		font-size: 24px;
-		color: #F5B301;
+		line-height: 32px;
+		color: #1677FF;
+		white-space: normal;
+		word-break: break-all;
 		margin-bottom: 8px;
 	}
 
 	.hero-meta {
+		display: block;
+		max-width: 100%;
 		font-family: monospace;
 		font-size: 14px;
-		color: #A9B4C0;
+		color: #64748B;
 	}
 
 	.loading-state,
 	.error-state {
-		background-color: #121820;
+		background-color: #FFFFFF;
 		border-width: 1px;
 		border-style: solid;
-		border-color: #34414F;
+		border-color: #E2E8F0;
 		border-radius: 8px;
 		padding: 32px 16px;
 		margin-bottom: 16px;
@@ -1063,23 +1077,23 @@
 
 	.loading-text {
 		font-size: 16px;
-		color: #A9B4C0;
+		color: #64748B;
 	}
 
 	.error-text {
 		font-size: 16px;
-		color: #FF5A5F;
+		color: #DC2626;
 		margin-bottom: 16px;
 	}
 
 	.retry-button {
 		height: 48px;
 		padding: 0 24px;
-		background-color: #F5B301;
+		background-color: #1677FF;
 		border-radius: 0px;
 		font-size: 16px;
 		font-weight: 600;
-		color: #0B0F14;
+		color: #FFFFFF;
 		align-items: center;
 		justify-content: center;
 	}
@@ -1099,10 +1113,10 @@
 		flex-shrink: 0;
 		flex-basis: auto;
 		box-sizing: border-box;
-		background-color: #121820;
+		background-color: #FFFFFF;
 		border-width: 1px;
 		border-style: solid;
-		border-color: #34414F;
+		border-color: #E2E8F0;
 		border-radius: 8px;
 		padding: 16px;
 		margin-bottom: 16px;
@@ -1119,12 +1133,12 @@
 	.department-meta,
 	.action-desc,
 	.legend-text {
-		color: #C8D0D8;
+		color: #64748B;
 	}
 
 	.summary-label {
 		font-size: 14px;
-		color: #F4F7FA;
+		color: #1F2937;
 	}
 
 	.summary-badge,
@@ -1133,43 +1147,43 @@
 		border-radius: 0px;
 		font-size: 12px;
 		font-weight: 600;
-		color: #0B0F14;
-		background-color: #F5B301;
-		border-color: #F5B301;
+		color: #FFFFFF;
+		background-color: #1677FF;
+		border-color: #1677FF;
 	}
 
 	.badge-primary,
 	.badge-info,
 	.badge-warning {
-		background-color: #F5B301;
+		background-color: #1677FF;
 	}
 
 	.badge-success {
-		background-color: #32D583;
+		background-color: #16A34A;
 	}
 
 	.badge-danger {
-		background-color: #FF5A5F;
+		background-color: #DC2626;
 	}
 
 	.summary-value {
 		font-family: monospace;
 		font-size: 24px;
-		color: #F4F7FA;
+		color: #1F2937;
 		margin-bottom: 8px;
 	}
 
 	.summary-desc {
 		font-family: monospace;
 		font-size: 13px;
-		color: #C8D0D8;
+		color: #64748B;
 	}
 
 	.section {
-		background-color: #121820;
+		background-color: #FFFFFF;
 		border-width: 1px;
 		border-style: solid;
-		border-color: #34414F;
+		border-color: #E2E8F0;
 		border-radius: 8px;
 		padding: 16px;
 		margin-bottom: 16px;
@@ -1182,13 +1196,13 @@
 
 	.section-title {
 		font-size: 18px;
-		color: #F4F7FA;
+		color: #1F2937;
 	}
 
 	.section-subtitle {
 		font-family: monospace;
 		font-size: 13px;
-		color: #C8D0D8;
+		color: #64748B;
 	}
 
 	.status-list,
@@ -1232,12 +1246,12 @@
 		height: 144px;
 		align-items: center;
 		justify-content: center;
-		background-color: #283440;
+		background-color: #E2E8F0;
 	}
 
 	.donut-fallback-text {
 		font-size: 12px;
-		color: #A9B4C0;
+		color: #64748B;
 		text-align: center;
 	}
 
@@ -1249,20 +1263,20 @@
 		height: 80px;
 		align-items: center;
 		justify-content: center;
-		background-color: #121820;
+		background-color: #FFFFFF;
 		border-radius: 50%;
 	}
 
 	.donut-center-label {
 		font-size: 12px;
-		color: #C8D0D8;
+		color: #64748B;
 		line-height: 18px;
 	}
 
 	.donut-center-value {
 		font-family: monospace;
 		font-size: 18px;
-		color: #F4F7FA;
+		color: #1F2937;
 		line-height: 24px;
 	}
 
@@ -1272,8 +1286,16 @@
 		margin-left: 16px;
 	}
 
+	.type-donut-legend {
+		height: 144px;
+		max-height: 144px;
+		align-self: stretch;
+		overflow: hidden;
+	}
+
 	.donut-legend-item {
 		height: 40px;
+		flex-shrink: 0;
 		flex-direction: row;
 		align-items: center;
 	}
@@ -1291,7 +1313,7 @@
 		flex: 1;
 		min-width: 0px;
 		font-size: 14px;
-		color: #F4F7FA;
+		color: #1F2937;
 		lines: 1;
 		text-overflow: ellipsis;
 	}
@@ -1299,23 +1321,23 @@
 	.donut-legend-value {
 		font-family: monospace;
 		font-size: 12px;
-		color: #C8D0D8;
+		color: #64748B;
 		margin-left: 8px;
 	}
 
 	.donut-empty {
 		font-size: 14px;
-		color: #A9B4C0;
+		color: #64748B;
 	}
 
 	.status-item,
 	.type-card,
 	.department-card,
 	.monthly-item {
-		background-color: #18212B;
+		background-color: #FFFFFF;
 		border-width: 1px;
 		border-style: solid;
-		border-color: #34414F;
+		border-color: #E2E8F0;
 		border-radius: 8px;
 		padding: 16px;
 		margin: 0 0 8px 0;
@@ -1331,7 +1353,7 @@
 	.department-name,
 	.monthly-label {
 		font-size: 15px;
-		color: #F4F7FA;
+		color: #1F2937;
 	}
 
 	.status-count,
@@ -1368,7 +1390,7 @@
 
 	.progress {
 		height: 8px;
-		background-color: #283440;
+		background-color: #E2E8F0;
 		margin-bottom: 8px;
 	}
 
@@ -1404,10 +1426,10 @@
 		flex-basis: auto;
 		box-sizing: border-box;
 		height: 112px;
-		background-color: #18212B;
+		background-color: #FFFFFF;
 		border-width: 1px;
 		border-style: solid;
-		border-color: #34414F;
+		border-color: #E2E8F0;
 		border-radius: 0px;
 		padding: 16px;
 		margin: 0 0 16px 0;
@@ -1416,7 +1438,7 @@
 	}
 
 	.action-card:active {
-		background-color: #202B36;
+		background-color: #F1F5F9;
 		transform: none;
 	}
 
@@ -1439,14 +1461,14 @@
 
 	.action-label {
 		font-size: 16px;
-		color: #F4F7FA;
+		color: #1F2937;
 		lines: 2;
 		text-overflow: clip;
 	}
 
 	.action-desc {
 		font-size: 13px;
-		color: #C8D0D8;
+		color: #64748B;
 		lines: 2;
 		text-overflow: clip;
 	}
@@ -1458,11 +1480,11 @@
 
 	.monthly-compare-bar {
 		height: 32px;
-		background-color: #283440;
+		background-color: #E2E8F0;
 	}
 
 	.monthly-compare-bar.empty {
-		background-color: #283440;
+		background-color: #E2E8F0;
 	}
 
 	.compare-in,
@@ -1471,11 +1493,11 @@
 	}
 
 	.compare-text {
-		color: #0B0F14;
+		color: #FFFFFF;
 	}
 
 	.compare-text-empty {
-		color: #A9B4C0;
+		color: #64748B;
 	}
 
 	.legend-dot {
@@ -1486,10 +1508,10 @@
 	}
 
 	.legend-in {
-		background-color: #4DA3FF;
+		background-color: #1677FF;
 	}
 
 	.legend-out {
-		background-color: #FFB020;
+		background-color: #F59E0B;
 	}
 </style>

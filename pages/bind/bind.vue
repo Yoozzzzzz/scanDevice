@@ -607,7 +607,7 @@
 	}
 
 	.title {
-		color: #4CAF50;
+		color: #16A34A;
 		font-size: 36rpx;
 		font-weight: bold;
 		margin-bottom: 16rpx;
@@ -643,7 +643,7 @@
 
 	.scan-btn {
 		flex: 2;
-		background-color: #4CAF50;
+		background-color: #16A34A;
 		color: #000;
 		border-radius: 0px;
 		padding: 6rpx;
@@ -652,7 +652,7 @@
 
 	.rfid-btn {
 		flex: 1;
-		background-color: #2196F3;
+		background-color: #1677FF;
 		color: #000;
 		border-radius: 0px;
 		padding: 6rpx;
@@ -687,11 +687,11 @@
 	}
 
 	.success {
-		color: #4CAF50;
+		color: #16A34A;
 	}
 
 	.danger {
-		color: #2196F3;
+		color: #1677FF;
 	}
 
 	.warning {
@@ -710,7 +710,7 @@
 		flex: 1;
 		display: flex;
 		flex-direction: column;
-		background-color: #0B0F14;
+		background-color: #FFFFFF;
 		padding: 8px;
 	}
 
@@ -719,17 +719,17 @@
 	}
 
 	.section {
-		background-color: #121820;
+		background-color: #FFFFFF;
 		border-width: 1px;
 		border-style: solid;
-		border-color: #34414F;
+		border-color: #E2E8F0;
 		border-radius: 8px;
 		padding: 16px;
 		margin: 8px;
 	}
 
 	.title {
-		color: #F4F7FA;
+		color: #1F2937;
 		font-size: 18px;
 		margin-bottom: 16px;
 	}
@@ -741,20 +741,20 @@
 		margin-bottom: 0px;
 		border-bottom-width: 1px;
 		border-bottom-style: solid;
-		border-bottom-color: #283440;
+		border-bottom-color: #E2E8F0;
 	}
 
 	.info-item .label {
 		width: 112px;
 		font-size: 14px;
-		color: #A9B4C0;
+		color: #64748B;
 	}
 
 	.info-item .value {
 		flex: 1;
 		font-family: monospace;
 		font-size: 14px;
-		color: #F4F7FA;
+		color: #1F2937;
 		line-height: 20px;
 		lines: 2;
 		text-overflow: clip;
@@ -769,27 +769,27 @@
 		font-family: monospace;
 		font-size: 18px;
 		font-weight: 700;
-		color: #F5B301;
+		color: #1677FF;
 		line-height: 24px;
 	}
 
 	.tag-active,
 	.success {
-		color: #32D583;
+		color: #16A34A;
 	}
 
 	.tag-empty {
-		color: #7D8996;
+		color: #94A3B8;
 	}
 
 	.reading-state,
 	.warning {
-		color: #FFB020;
+		color: #F59E0B;
 	}
 
 	.danger,
 	.info {
-		color: #FF5A5F;
+		color: #DC2626;
 	}
 
 	.button-group {
@@ -800,10 +800,10 @@
 	.action-panel {
 		margin: 8px;
 		padding: 8px;
-		background-color: #121820;
+		background-color: #FFFFFF;
 		border-width: 1px;
 		border-style: solid;
-		border-color: #34414F;
+		border-color: #E2E8F0;
 		border-radius: 8px;
 	}
 
@@ -836,27 +836,27 @@
 		padding: 0 16px;
 		font-size: 15px;
 		font-weight: 600;
-		color: #0B0F14;
+		color: #FFFFFF;
 	}
 
 	.unbind-btn {
-		background-color: #283440;
-		color: #F4F7FA;
+		background-color: #E2E8F0;
+		color: #1F2937;
 	}
 
 	.bind-btn,
 	.maintain-btn {
-		background-color: #F5B301;
+		background-color: #1677FF;
 	}
 
 	.scrap-btn {
-		background-color: #FF5A5F;
+		background-color: #DC2626;
 	}
 
 	.action-text {
 		font-size: 15px;
 		font-weight: 600;
-		color: #0B0F14;
+		color: #FFFFFF;
 	}
 
 	.action-text-light {
@@ -885,7 +885,7 @@
 
 	.no-data-text {
 		font-size: 18px;
-		color: #A9B4C0;
+		color: #64748B;
 	}
 
 	.qr-image {

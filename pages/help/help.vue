@@ -254,7 +254,7 @@
 		justify-content: center;
 		padding: 40rpx 30rpx;
 		border-radius: 8px;
-		background-color: #121820;
+		background-color: #FFFFFF;
 		margin-bottom: 30rpx;
 		box-shadow: none;
 	}
@@ -317,7 +317,7 @@
 
 	.list-dot {
 		font-size: 32rpx;
-		color: #2F85FC;
+		color: #1677FF;
 		margin-right: 12rpx;
 		line-height: 36rpx;
 	}
@@ -343,7 +343,7 @@
 		width: 48rpx;
 		height: 48rpx;
 		border-radius: 8px;
-		background-color: #2F85FC;
+		background-color: #1677FF;
 		font-size: 28rpx;
 		margin-right: 16rpx;
 		font-weight: 600;
@@ -382,7 +382,7 @@
 
 	.tips-title {
 		font-size: 28rpx;
-		color: #2F85FC;
+		color: #1677FF;
 		font-weight: 600;
 		margin-bottom: 8rpx;
 	}
@@ -435,7 +435,7 @@
 	}
 
 	.container {
-		background-color: #0B0F14;
+		background-color: #FFFFFF;
 		padding: 16px;
 	}
 
@@ -444,9 +444,9 @@
 		padding: 24px;
 		border-width: 1px;
 		border-style: solid;
-		border-color: #34414F;
+		border-color: #E2E8F0;
 		border-radius: 8px;
-		background-color: #121820;
+		background-color: #FFFFFF;
 		background-image: none;
 		margin-bottom: 16px;
 		box-shadow: none;
@@ -454,22 +454,22 @@
 
 	.hero-title {
 		font-size: 22px;
-		color: #F4F7FA;
+		color: #1F2937;
 		margin-bottom: 8px;
 	}
 
 	.hero-subtitle {
 		font-size: 15px;
-		color: #A9B4C0;
+		color: #64748B;
 		text-align: left;
 		line-height: 24px;
 	}
 
 	.card {
-		background-color: #121820;
+		background-color: #FFFFFF;
 		border-width: 1px;
 		border-style: solid;
-		border-color: #34414F;
+		border-color: #E2E8F0;
 		border-radius: 8px;
 		padding: 16px;
 		margin-bottom: 16px;
@@ -478,7 +478,7 @@
 
 	.card-title {
 		font-size: 18px;
-		color: #F4F7FA;
+		color: #1F2937;
 		margin-bottom: 16px;
 	}
 
@@ -492,7 +492,7 @@
 	.step-desc,
 	.faq-answer {
 		font-size: 15px;
-		color: #C8D0D8;
+		color: #64748B;
 		line-height: 24px;
 	}
 
@@ -505,7 +505,7 @@
 	.list-marker {
 		width: 8px;
 		height: 24px;
-		background-color: #F5B301;
+		background-color: #1677FF;
 		border-radius: 0px;
 		margin-right: 16px;
 	}
@@ -523,7 +523,7 @@
 		width: 32px;
 		height: 32px;
 		border-radius: 0px;
-		background-color: #F5B301;
+		background-color: #1677FF;
 		margin-right: 16px;
 	}
 
@@ -532,7 +532,7 @@
 		font-size: 16px;
 		font-weight: 700;
 		text-align: center;
-		color: #0B0F14;
+		color: #FFFFFF;
 		line-height: 32px;
 	}
 
@@ -541,7 +541,7 @@
 	.tips-title,
 	.support-title {
 		font-size: 16px;
-		color: #F4F7FA;
+		color: #1F2937;
 	}
 
 	.step-title,
@@ -552,10 +552,10 @@
 	.tips,
 	.faq-item,
 	.support-box {
-		background-color: #18212B;
+		background-color: #FFFFFF;
 		border-width: 1px;
 		border-style: solid;
-		border-color: #34414F;
+		border-color: #E2E8F0;
 		border-radius: 8px;
 		padding: 16px;
 	}
@@ -573,7 +573,7 @@
 	.support-line {
 		font-family: monospace;
 		font-size: 14px;
-		color: #A9B4C0;
+		color: #64748B;
 		line-height: 24px;
 		margin-bottom: 8px;
 	}

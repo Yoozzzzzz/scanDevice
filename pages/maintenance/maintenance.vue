@@ -453,14 +453,14 @@
 
 	.container {
 		flex: 1;
-		background-color: #0B0F14;
+		background-color: #FFFFFF;
 	}
 
 	.uni-list {
-		background-color: #121820;
+		background-color: #FFFFFF;
 		border-bottom-width: 1px;
 		border-bottom-style: solid;
-		border-bottom-color: #34414F;
+		border-bottom-color: #E2E8F0;
 	}
 
 	.mode-switch {
@@ -480,43 +480,43 @@
 		border-style: solid;
 		border-color: #526170;
 		border-radius: 0px;
-		color: #F4F7FA;
+		color: #1F2937;
 	}
 
 	.mode-option-active {
-		background-color: #F5B301;
-		border-color: #F5B301;
+		background-color: #1677FF;
+		border-color: #1677FF;
 	}
 
 	.mode-text {
 		font-size: 15px;
-		color: #F4F7FA;
+		color: #1F2937;
 	}
 
 	.mode-text-active {
 		font-weight: 600;
-		color: #0B0F14;
+		color: #FFFFFF;
 	}
 
 	.list {
 		height: 0px;
 		flex: 1;
-		background-color: #0B0F14;
+		background-color: #FFFFFF;
 	}
 
 	.list-item-head,
 	.list-item {
 		height: 48px;
-		background-color: #121820;
+		background-color: #FFFFFF;
 		border-bottom-width: 1px;
 		border-bottom-style: solid;
-		border-bottom-color: #34414F;
+		border-bottom-color: #E2E8F0;
 		padding: 0px;
 		align-items: center;
 	}
 
 	.list-item-head {
-		background-color: #18212B;
+		background-color: #FFFFFF;
 	}
 
 	.gray {
@@ -536,7 +536,7 @@
 		font-size: 13px;
 		line-height: 32px;
 		text-align: center;
-		color: #F4F7FA;
+		color: #1F2937;
 	}
 
 	.list-item-text-id {
@@ -556,25 +556,25 @@
 	}
 
 	.active {
-		color: #32D583;
+		color: #16A34A;
 	}
 
 	.noactive,
 	.red {
 		background-color: transparent;
-		color: #FF5A5F;
+		color: #DC2626;
 	}
 
 	.no-more-container {
 		height: 48px;
 		padding: 8px 16px;
-		background-color: #121820;
+		background-color: #FFFFFF;
 	}
 
 	.no-more-text {
 		font-family: monospace;
 		font-size: 13px;
-		color: #A9B4C0;
+		color: #64748B;
 	}
 
 	.maintenance-footer {
@@ -584,26 +584,26 @@
 		align-items: center;
 		flex-direction: row;
 		padding: 8px 16px;
-		background-color: #121820;
+		background-color: #FFFFFF;
 		border-top-width: 1px;
 		border-top-style: solid;
-		border-top-color: #34414F;
+		border-top-color: #E2E8F0;
 	}
 
 	.count-data {
 		font-family: monospace;
 		font-size: 14px;
-		color: #A9B4C0;
+		color: #64748B;
 	}
 
 	.batch-button {
 		height: 48px;
 		padding: 0 16px;
-		background-color: #F5B301;
+		background-color: #1677FF;
 		border-radius: 0px;
 		font-size: 14px;
 		font-weight: 600;
 		line-height: 48px;
-		color: #0B0F14;
+		color: #FFFFFF;
 	}
 </style>

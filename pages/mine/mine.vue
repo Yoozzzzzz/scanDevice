@@ -16,14 +16,14 @@
 						<view class="input-wrapper">
 							<text class="input-label red">账号 *</text>
 							<input class="uni-input" name="username" placeholder="请输入账号"
-								placeholder-style="color: #A9B4C0;" v-model="loginForm.username" />
+								placeholder-style="color: #64748B;" v-model="loginForm.username" />
 						</view>
 					</view>
 					<view class="form-group">
 						<view class="input-wrapper">
 							<text class="input-label red">密码 *</text>
 							<input class="uni-input" name="password" type="password" placeholder="请输入密码"
-								placeholder-style="color: #A9B4C0;" v-model="loginForm.password" />
+								placeholder-style="color: #64748B;" v-model="loginForm.password" />
 						</view>
 					</view>
 					<view class="button-group">
@@ -294,7 +294,7 @@
 <style>
 	.container {
 		flex: 1;
-		background-color: #0B0F14;
+		background-color: #FFFFFF;
 		height: 100vh;
 	}
 
@@ -337,7 +337,7 @@
 	.title {
 		font-size: 48rpx;
 		font-weight: bold;
-		color: #2F85FC;
+		color: #1677FF;
 		margin-bottom: 10rpx;
 		text-shadow: none;
 	}
@@ -383,7 +383,7 @@
 	}
 
 	.uni-input:focus {
-		border-color: #667eea;
+		border-color: #1677FF;
 		box-shadow: none;
 	}
 
@@ -412,7 +412,7 @@
 	}
 
 	.user-header {
-		background-color: #121820;
+		background-color: #FFFFFF;
 		height: 300rpx;
 		border-radius: 8px;
 		padding: 40rpx 30rpx;
@@ -434,7 +434,7 @@
 		width: 300rpx;
 		height: 300rpx;
 		border-radius: 8px;
-		background-color: #18212B;
+		background-color: #FFFFFF;
 		display: flex;
 		align-items: center;
 		justify-content: center;
@@ -464,7 +464,7 @@
 
 	.user-status {
 		font-size: 24rpx;
-		color: #28a745;
+		color: #16A34A;
 		background-color: rgba(40, 167, 69, 0.1);
 		padding: 4rpx 12rpx;
 		border-radius: 0px;
@@ -473,7 +473,7 @@
 	}
 
 	.logout-btn {
-		background-color: #dc3545;
+		background-color: #DC2626;
 		color: #fff;
 		padding: 16rpx 24rpx;
 		border-radius: 0px;
@@ -507,17 +507,17 @@
 
 	.status-online {
 		background-color: rgba(40, 167, 69, 0.1);
-		color: #28a745;
+		color: #16A34A;
 	}
 
 	.status-offline {
 		background-color: rgba(220, 53, 69, 0.1);
-		color: #dc3545;
+		color: #DC2626;
 	}
 
 
 	.back-btn {
-		background-color: #2F85FC;
+		background-color: #1677FF;
 		color: #fff;
 		border-radius: 0px;
 		padding: 10rpx;
@@ -530,7 +530,7 @@
 	}
 
 	.set-server-btn {
-		background-color: #07C160;
+		background-color: #16A34A;
 		color: #fff;
 		border-radius: 0px;
 		padding: 20rpx 24rpx;
@@ -543,7 +543,7 @@
 
 	/* Industrial PDA dark theme */
 	.container {
-		background-color: #0B0F14;
+		background-color: #FFFFFF;
 		background-image: none;
 	}
 
@@ -567,24 +567,24 @@
 
 	.title {
 		font-size: 24px;
-		color: #F4F7FA;
+		color: #1F2937;
 		margin-bottom: 8px;
 		text-shadow: none;
 	}
 
 	.subtitle {
 		font-size: 15px;
-		color: #A9B4C0;
+		color: #64748B;
 		margin-bottom: 0px;
 	}
 
 	.login-form,
 	.user-header {
-		background-color: #121820;
+		background-color: #FFFFFF;
 		background-image: none;
 		border-width: 1px;
 		border-style: solid;
-		border-color: #34414F;
+		border-color: #E2E8F0;
 		border-radius: 8px;
 		padding: 24px;
 		box-shadow: none;
@@ -597,12 +597,12 @@
 
 	.input-label {
 		font-size: 15px;
-		color: #F4F7FA;
+		color: #1F2937;
 		margin-bottom: 8px;
 	}
 
 	.red {
-		color: #FF5A5F;
+		color: #DC2626;
 	}
 
 	.uni-input {
@@ -613,13 +613,13 @@
 		border-color: #526170;
 		border-radius: 0px;
 		font-size: 16px;
-		color: #F4F7FA;
-		background-color: #0B0F14;
+		color: #1F2937;
+		background-color: #FFFFFF;
 		transition: none;
 	}
 
 	.uni-input:focus {
-		border-color: #F5B301;
+		border-color: #1677FF;
 		box-shadow: none;
 	}
 
@@ -640,21 +640,21 @@
 
 	.back-btn {
 		flex: 1;
-		background-color: #F5B301;
-		color: #0B0F14;
+		background-color: #1677FF;
+		color: #FFFFFF;
 		padding: 0 16px;
 		margin: 0px;
 		border-width: 1px;
 		border-style: solid;
-		border-color: #F5B301;
+		border-color: #1677FF;
 	}
 
 	.secondary-btn {
-		background-color: #283440;
+		background-color: #E2E8F0;
 		color: #FFFFFF;
 		border-width: 1px;
 		border-style: solid;
-		border-color: #F5B301;
+		border-color: #1677FF;
 	}
 
 	.back-btn:active {
@@ -672,7 +672,7 @@
 		width: 96px;
 		height: 96px;
 		border-radius: 8px;
-		background-color: #18212B;
+		background-color: #FFFFFF;
 		background-image: none;
 		margin-right: 16px;
 		box-shadow: none;
@@ -685,7 +685,7 @@
 
 	.user-name {
 		font-size: 20px;
-		color: #F4F7FA;
+		color: #1F2937;
 		margin: 8px 0;
 	}
 
@@ -693,8 +693,8 @@
 	.status-text {
 		font-family: monospace;
 		font-size: 13px;
-		color: #32D583;
-		background-color: #18212B;
+		color: #16A34A;
+		background-color: #FFFFFF;
 		border-radius: 0px;
 		padding: 8px;
 		margin: 8px 0;
@@ -703,10 +703,10 @@
 	.logout-btn {
 		width: 96px;
 		padding: 0px;
-		background-color: #FF5A5F;
+		background-color: #DC2626;
 		border-width: 1px;
 		border-style: solid;
-		border-color: #FF5A5F;
+		border-color: #DC2626;
 		align-items: center;
 		justify-content: center;
 	}
@@ -718,11 +718,11 @@
 	}
 
 	.set-server-btn {
-		background-color: #4DA3FF;
-		color: #0B0F14;
+		background-color: #1677FF;
+		color: #FFFFFF;
 		border-width: 1px;
 		border-style: solid;
-		border-color: #4DA3FF;
+		border-color: #1677FF;
 		padding: 0 16px;
 		margin-top: 16px;
 		line-height: 48px;

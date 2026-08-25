@@ -158,7 +158,7 @@ class EventManager {
 				var code = intent.getIntExtra("keyCode", 0)
 				var keyDown = intent.getBooleanExtra("keydown", false)
 				
-				if (keyDown && this.keyDownTime == 1 && code == 134 && this.flag) {
+				if (keyDown && this.keyDownTime == 1 && (code == 134 || code == 137) && this.flag) {
 					if (this.currentMode == 0) {
 						// 开始扫描
 						this.startBarcodeScan()
@@ -315,12 +315,12 @@ class EventManager {
 		if (nextMode === this.currentMode) {
 			return
 		}
+		this.currentMode = nextMode
 		if (nextMode === 0) {
 			this.stopInventory()
 		} else {
 			this.stopBarcodeScan()
 		}
-		this.currentMode = nextMode
 		console.log('[RFID][EventManager] mode changed', nextMode === 0 ? 'barcode' : 'rfid')
 	}
 
@@ -351,8 +351,9 @@ class EventManager {
 
 		var Intent = plus.android.importClass("android.content.Intent")
 		var intent = new Intent("com.rfid.KEY_SET")
-		var keyValueArray = ["137"]
+		var keyValueArray = ["134", "137"]
 		intent.putExtra("keyValueArray", keyValueArray)
+		intent.putExtra("134", false)
 		intent.putExtra("137", false)
 		main.sendBroadcast(intent)
 	}

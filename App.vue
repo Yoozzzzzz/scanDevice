@@ -108,6 +108,59 @@
 		}
 	}
 </script>
+
+<style>
+	page {
+		font-size: 16px;
+	}
+
+	button,
+	.mode-option,
+	.search-btn,
+	.reset-btn,
+	.scan-btn,
+	.rfid-btn,
+	.back-btn,
+	.secondary-btn,
+	.reject-btn,
+	.approve-btn,
+	.set-server-btn,
+	.logout-btn,
+	.detail-action,
+	.batch-button,
+	.retry-button {
+		box-sizing: border-box;
+		display: flex;
+		align-items: center;
+		justify-content: center !important;
+		height: 48px !important;
+		min-height: 48px !important;
+		padding: 0 16px !important;
+		border-radius: 8px !important;
+		line-height: 1 !important;
+		font-size: 16px !important;
+		text-align: center;
+	}
+
+	.num {
+		box-sizing: border-box;
+		border-radius: 8px !important;
+	}
+
+	.mode-text,
+	.search-btn-text,
+	.reset-btn-text,
+	.action-text,
+	.action-text-light,
+	.logout-text {
+		font-size: 16px !important;
+		line-height: 1 !important;
+	}
+
+	button::after {
+		border: 0;
+	}
+</style>
 <!-- 
  验收自救器
 	登录 ----- 安标网登录

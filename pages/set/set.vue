@@ -9,7 +9,7 @@
 					<view class="setting-item">
 						<label class="title">服务器地址：</label>
 						<input class="uni-input" :value="url" name="url" placeholder="url"
-							placeholder-style="color: #A9B4C0;" @input="inputEvent" />
+							placeholder-style="color: #64748B;" @input="inputEvent" />
 					</view>
 					<button form-type="submit" button type="primary" class="back-btn">保存地址</button>
 					<button type="default" class="scan-btn" @click="scanCode">扫码设置服务器地址</button>
@@ -239,7 +239,7 @@
 	}
 
 	.back-btn {
-		background-color: #2F85FC;
+		background-color: #1677FF;
 		color: #fff;
 		border-radius: 0px;
 		padding: 10rpx;
@@ -247,7 +247,7 @@
 	}
 
 	.scan-btn {
-		background-color: #07C160;
+		background-color: #16A34A;
 		color: #fff;
 		border-radius: 0px;
 		padding: 10rpx;
@@ -255,7 +255,7 @@
 	}
 
 	.container {
-		background-color: #0B0F14;
+		background-color: #FFFFFF;
 		padding: 16px;
 	}
 
@@ -266,14 +266,14 @@
 
 	.title {
 		font-size: 20px;
-		color: #F4F7FA;
+		color: #1F2937;
 	}
 
 	.settings-list {
-		background-color: #121820;
+		background-color: #FFFFFF;
 		border-width: 1px;
 		border-style: solid;
-		border-color: #34414F;
+		border-color: #E2E8F0;
 		border-radius: 8px;
 		margin-bottom: 16px;
 		box-shadow: none;
@@ -296,8 +296,8 @@
 		border-style: solid;
 		border-color: #526170;
 		border-radius: 0px;
-		background-color: #0B0F14;
-		color: #F4F7FA;
+		background-color: #FFFFFF;
+		color: #1F2937;
 		font-family: monospace;
 		font-size: 15px;
 	}
@@ -313,13 +313,13 @@
 	}
 
 	.back-btn {
-		background-color: #F5B301;
-		color: #0B0F14;
+		background-color: #1677FF;
+		color: #FFFFFF;
 	}
 
 	.scan-btn {
-		background-color: #18212B;
-		color: #F4F7FA;
+		background-color: #FFFFFF;
+		color: #1F2937;
 		border-width: 1px;
 		border-style: solid;
 		border-color: #526170;

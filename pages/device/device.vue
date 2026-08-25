@@ -9,7 +9,7 @@
 			</view>
 			<view class="search-box">
 				<input class="search-input" type="text" v-model="serialNumberSearch" placeholder="请输入出厂编号查询"
-					placeholder-style="color: #A9B4C0;" />
+					placeholder-style="color: #64748B;" />
 				<view class="search-actions">
 					<view class="search-btn" @click="searchBySerialNumber">
 						<text class="search-btn-text">查询</text>
@@ -96,6 +96,11 @@
 	function selectMode(index) {
 		current.value = index
 		eventManager.setMode(index)
+		if (index === 1) {
+			eventManager.stopBarcodeScan()
+		} else {
+			eventManager.initBarcodeScan()
+		}
 	}
 
 	function itemClick(item) {
@@ -258,7 +263,9 @@
 		setupEventManager()
 
 		// 初始化二维码扫描，以防扫描服务处于关闭状态，而无法调用扫描
-		eventManager.initBarcodeScan()
+		if (current.value === 0) {
+			eventManager.initBarcodeScan()
+		}
 		// 屏蔽二维码扫描扳机，以便app可以自定义触发
 			eventManager.disableBarcodeScanKey()
 			} catch (error) {
@@ -547,7 +554,7 @@
 		display: flex;
 		flex-direction: column;
 		min-height: 100vh;
-		background-color: #0B0F14;
+		background-color: #FFFFFF;
 	}
 
 	.inventory-footer {
@@ -555,10 +562,10 @@
 	}
 
 	.uni-list {
-		background-color: #121820;
+		background-color: #FFFFFF;
 		border-bottom-width: 1px;
 		border-bottom-style: solid;
-		border-bottom-color: #34414F;
+		border-bottom-color: #E2E8F0;
 	}
 
 	.mode-switch {
@@ -577,9 +584,9 @@
 		padding: 0 16px;
 		border-width: 1px;
 		border-style: solid;
-		border-color: #526170;
-		border-radius: 0px;
-		color: #F4F7FA;
+		border-color: #CBD5E1;
+		border-radius: 8px;
+		color: #1F2937;
 	}
 
 	.mode-option + .mode-option {
@@ -587,18 +594,18 @@
 	}
 
 	.mode-option-active {
-		background-color: #F5B301;
-		border-color: #F5B301;
+		background-color: #1677FF;
+		border-color: #1677FF;
 	}
 
 	.mode-text {
 		font-size: 15px;
-		color: #F4F7FA;
+		color: #1F2937;
 	}
 
 	.mode-text-active {
 		font-weight: 600;
-		color: #0B0F14;
+		color: #FFFFFF;
 	}
 
 	.search-box {
@@ -606,8 +613,8 @@
 		flex-direction: row;
 		align-items: center;
 		padding: 8px 16px;
-		background-color: #121820;
-		border-bottom-color: #34414F;
+		background-color: #FFFFFF;
+		border-bottom-color: #E2E8F0;
 		position: relative;
 		z-index: 1;
 	}
@@ -624,10 +631,10 @@
 		padding: 0 16px;
 		font-family: monospace;
 		font-size: 15px;
-		color: #F4F7FA;
-		border-color: #526170;
-		border-radius: 0px;
-		background-color: #0B0F14;
+		color: #1F2937;
+		border-color: #CBD5E1;
+		border-radius: 8px;
+		background-color: #FFFFFF;
 	}
 
 	.search-btn,
@@ -636,17 +643,17 @@
 		height: 48px;
 		margin-left: 8px;
 		padding: 0 16px;
-		border-radius: 0px;
+		border-radius: 8px;
 		align-items: center;
 		justify-content: center;
 	}
 
 	.search-btn {
-		background-color: #F5B301;
+		background-color: #1677FF;
 	}
 
 	.reset-btn {
-		background-color: #283440;
+		background-color: #E2E8F0;
 	}
 
 	.search-btn-text,
@@ -656,36 +663,36 @@
 	}
 
 	.search-btn-text {
-		color: #0B0F14;
+		color: #FFFFFF;
 	}
 
 	.reset-btn-text {
-		color: #F4F7FA;
+		color: #1F2937;
 	}
 
 	.list {
 		height: 0px;
 		flex: 1;
-		background-color: #0B0F14;
+		background-color: #FFFFFF;
 	}
 
 	.list-item-head,
 	.list-item {
 		height: 48px;
-		background-color: #121820;
+		background-color: #FFFFFF;
 		border-bottom-width: 1px;
 		border-bottom-style: solid;
-		border-bottom-color: #34414F;
+		border-bottom-color: #E2E8F0;
 		padding: 0px;
 		align-items: center;
 	}
 
 	.list-item-head {
-		background-color: #18212B;
+		background-color: #FFFFFF;
 	}
 
 	.gray {
-		background-color: #0F151C;
+		background-color: #F8FAFC;
 	}
 
 	.list-item-text-id,
@@ -701,7 +708,7 @@
 		font-size: 13px;
 		line-height: 32px;
 		text-align: center;
-		color: #F4F7FA;
+		color: #1F2937;
 		border-radius: 0px;
 	}
 
@@ -725,33 +732,33 @@
 		lines: 1;
 		text-overflow: ellipsis;
 		overflow: hidden;
-		color: #FFFFFF;
+		color: #1F2937;
 	}
 
 	.red,
 	.noactive {
 		background-color: transparent;
-		color: #FF5A5F;
+		color: #DC2626;
 	}
 
 	.active,
 	.green {
 		background-color: transparent;
-		color: #32D583;
+		color: #16A34A;
 	}
 
 	.loading-container,
 	.no-more-container {
 		height: 48px;
 		padding: 8px 16px;
-		background-color: #121820;
+		background-color: #FFFFFF;
 	}
 
 	.loading-text,
 	.no-more-text {
 		font-family: monospace;
 		font-size: 13px;
-		color: #C8D0D8;
+		color: #64748B;
 	}
 
 	.inventory-footer {
@@ -761,15 +768,15 @@
 		align-items: center;
 		flex-direction: row;
 		padding: 8px 16px;
-		background-color: #121820;
+		background-color: #FFFFFF;
 		border-top-width: 1px;
 		border-top-style: solid;
-		border-top-color: #34414F;
+		border-top-color: #E2E8F0;
 	}
 
 	.count-data {
 		font-family: monospace;
 		font-size: 14px;
-		color: #F5B301;
+		color: #1677FF;
 	}
 </style>
