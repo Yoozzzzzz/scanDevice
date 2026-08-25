@@ -27,13 +27,9 @@
 					</view>
 					<view class="donut-layout">
 						<view class="donut-visual">
-							<gcanvas v-if="gcanvasSupported" ref="statusCanvasRef" class="donut-canvas"
-								:style="donutCanvasStyle"></gcanvas>
-							<view v-else class="donut-fallback">
-								<text class="donut-fallback-text">需重建运行基座</text>
-							</view>
+							<view class="donut-chart" :style="statusDonutStyle"></view>
 							<view class="donut-center">
-								<text class="donut-center-label">{{ gcanvasSupported ? '状态' : '模块' }}</text>
+								<text class="donut-center-label">状态</text>
 								<text class="donut-center-value">{{ totalDevicesDisplay }}</text>
 							</view>
 						</view>
@@ -55,13 +51,9 @@
 					</view>
 					<view class="donut-layout">
 						<view class="donut-visual">
-							<gcanvas v-if="gcanvasSupported" ref="typeCanvasRef" class="donut-canvas"
-								:style="donutCanvasStyle"></gcanvas>
-							<view v-else class="donut-fallback">
-								<text class="donut-fallback-text">需重建运行基座</text>
-							</view>
+							<view class="donut-chart" :style="typeDonutStyle"></view>
 							<view class="donut-center">
-								<text class="donut-center-label">{{ gcanvasSupported ? '类型' : '模块' }}</text>
+								<text class="donut-center-label">类型</text>
 								<text class="donut-center-value">{{ typeDonutTotal }}</text>
 							</view>
 						</view>
@@ -113,11 +105,11 @@
 							</view>
 							<view class="monthly-compare-bar" v-if="month.total > 0">
 								<view class="compare-segment compare-in"
-									:style="{ flex: month.inCount, backgroundColor: '#4DA3FF' }">
+									:style="{ width: month.inPercent + '%', backgroundColor: '#4DA3FF' }">
 									<text v-if="month.inCount > 0" class="compare-text">{{ month.inCount }} ({{ month.inPercent }}%)</text>
 								</view>
 								<view class="compare-segment compare-out"
-									:style="{ flex: month.outCount, backgroundColor: '#FFB020'}">
+									:style="{ width: month.outPercent + '%', backgroundColor: '#FFB020'}">
 									<text v-if="month.outCount > 0" class="compare-text">{{ month.outCount }} ({{ month.outPercent }}%)</text>
 								</view>
 							</view>
@@ -145,36 +137,18 @@
 <script setup>
 	import {
 		ref,
-		computed,
-		nextTick,
-		watch
+		computed
 	} from 'vue'
 	import {
 		onLoad,
-		onShow,
-		onReady
+		onShow
 	} from '@dcloudio/uni-app'
 	import {
 		dashboard
 	} from '../../api/urlList.js'
-	import {
-		enable as enableGCanvas,
-		WeexBridge
-	} from '../../utils/gcanvas/index.js'
 
 	const loading = ref(true)
 	const fetchError = ref('')
-	const statusCanvasRef = ref(null)
-	const typeCanvasRef = ref(null)
-	const donutCanvasStyle = {
-		width: '144px',
-		height: '144px'
-	}
-	const gcanvasSupported = ref(
-		typeof WeexBridge.isAvailable === 'function' && WeexBridge.isAvailable()
-	)
-	let gcanvasUnavailable = !gcanvasSupported.value
-	let gcanvasUnavailableLogged = false
 	const dashboardPayload = ref({
 		deviceBasicInfoStats: {},
 		deviceUnitStats: [],
@@ -332,7 +306,6 @@
 			fetchError.value = error?.message || '仪表盘数据加载失败'
 		} finally {
 			loading.value = false
-			scheduleDonutChartsDraw()
 		}
 	}
 
@@ -455,6 +428,24 @@
 		return formatNumber(deviceTypeStatsView.value.reduce((sum, item) => sum + item.value, 0))
 	})
 
+	const donutStyle = (entries) => {
+		const total = entries.reduce((sum, item) => sum + item.value, 0)
+		if (!total) {
+			return { background: '#283440' }
+		}
+		let degree = 0
+		const stops = entries.filter(item => item.value > 0).map(item => {
+			const nextDegree = degree + item.value / total * 360
+			const stop = `${item.barColor} ${degree}deg ${nextDegree}deg`
+			degree = nextDegree
+			return stop
+		})
+		return { background: `conic-gradient(from -90deg, ${stops.join(', ')})` }
+	}
+
+	const statusDonutStyle = computed(() => donutStyle(deviceUnitStatsView.value))
+	const typeDonutStyle = computed(() => donutStyle(deviceTypeStatsView.value))
+
 	const departmentStatsView = computed(() => {
 		const stats = dashboardPayload.value.departmentStats || {}
 		const names = stats.departmentNameList || []
@@ -494,128 +485,6 @@
 		})
 	})
 
-	const donutCanvasBindings = {
-		status: {
-			canvasRef: statusCanvasRef,
-			element: null,
-			context: null
-		},
-		type: {
-			canvasRef: typeCanvasRef,
-			element: null,
-			context: null
-		}
-	}
-
-	const getDonutContext = (chartKey) => {
-		const binding = donutCanvasBindings[chartKey]
-		if (!binding) {
-			return null
-		}
-		if (typeof WeexBridge.isAvailable !== 'function' || !WeexBridge.isAvailable()) {
-			gcanvasUnavailable = true
-			if (!gcanvasUnavailableLogged) {
-				gcanvasUnavailableLogged = true
-				console.log('GCanvas 不可用：请重新制作包含 nvue Canvas 模块的自定义运行基座')
-			}
-			return null
-		}
-		gcanvasUnavailable = false
-		const canvasElement = binding.canvasRef.value?.$el || binding.canvasRef.value
-		if (!canvasElement || !canvasElement.ref) {
-			return null
-		}
-		if (binding.element === canvasElement && binding.context) {
-			return binding.context
-		}
-
-		try {
-			const canvas = enableGCanvas(canvasElement, {
-				bridge: WeexBridge,
-				clearColor: '#121820'
-			})
-			binding.element = canvasElement
-			binding.context = canvas.getContext('2d')
-			return binding.context
-		} catch (error) {
-			binding.element = null
-			binding.context = null
-			console.log(`GCanvas ${chartKey} 初始化失败`, error)
-			return null
-		}
-	}
-
-	const drawDonutChart = (chartKey, entries) => {
-		const values = (entries || []).filter(item => Number(item.value) > 0)
-		const total = values.reduce((sum, item) => sum + Number(item.value), 0)
-		const context = getDonutContext(chartKey)
-		if (!context) {
-			return false
-		}
-
-		try {
-			const size = 144
-			const center = size / 2
-			const radius = 50
-			const lineWidth = 16
-			context.clearRect(0, 0, size, size)
-			context.setLineWidth(lineWidth)
-			context.setLineCap('butt')
-			context.setStrokeStyle('#283440')
-			context.beginPath()
-			context.arc(center, center, radius, 0, Math.PI * 2, false)
-			context.stroke()
-
-			if (total > 0) {
-				let startAngle = -Math.PI / 2
-				values.forEach((item) => {
-					const sweep = (Number(item.value) / total) * Math.PI * 2
-					const endAngle = startAngle + sweep
-					context.setStrokeStyle(item.barColor || '#A9B4C0')
-					context.beginPath()
-					context.arc(center, center, radius, startAngle, endAngle, false)
-					context.stroke()
-					startAngle = endAngle
-				})
-			}
-			context.draw(false)
-			return true
-		} catch (error) {
-			const binding = donutCanvasBindings[chartKey]
-			binding.element = null
-			binding.context = null
-			console.log(`GCanvas ${chartKey} 绘制失败`, error)
-			return false
-		}
-	}
-
-	const drawDonutCharts = () => {
-		const statusDrawn = drawDonutChart('status', deviceUnitStatsView.value)
-		const typeDrawn = drawDonutChart('type', deviceTypeStatsView.value)
-		return statusDrawn && typeDrawn
-	}
-
-	const scheduleDonutChartsDraw = (attempt = 0) => {
-		nextTick(() => {
-			const ready = drawDonutCharts()
-			if (!ready && !gcanvasUnavailable && attempt < 2) {
-				setTimeout(() => scheduleDonutChartsDraw(attempt + 1), 80)
-			}
-		})
-	}
-
-	onReady(() => {
-		scheduleDonutChartsDraw()
-	})
-
-	watch(deviceUnitStatsView, () => {
-		nextTick(() => drawDonutChart('status', deviceUnitStatsView.value))
-	}, { deep: true })
-
-	watch(deviceTypeStatsView, () => {
-		nextTick(() => drawDonutChart('type', deviceTypeStatsView.value))
-	}, { deep: true })
-
 	const handleRetry = () => {
 		if (!loading.value) {
 			fetchDashboard()
@@ -626,6 +495,10 @@
 <style>
 	.page {
 		flex: 1;
+		width: 100%;
+		height: 100%;
+		box-sizing: border-box;
+		overflow-x: hidden;
 		background-color: #f2f6ff;
 		padding: 32rpx 40rpx 10rpx;
 	}
@@ -790,18 +663,24 @@
 		flex-direction: row;
 		align-items: center;
 		justify-content: space-between;
+		width: 100%;
+		min-width: 0;
 		margin-bottom: 24rpx;
 	}
 
 	.section-title {
+		flex: 1;
 		font-size: 32rpx;
 		font-weight: 600;
 		color: #1b1f2f;
+		min-width: 0;
 	}
 
 	.section-subtitle {
 		font-size: 24rpx;
 		color: #7c88a4;
+		white-space: nowrap;
+		margin-left: 12px;
 	}
 
 	.status-list {
@@ -1066,6 +945,7 @@
 	}
 
 	.monthly-compare-bar {
+		display: flex;
 		flex-direction: row;
 		height: 40rpx;
 		border-radius: 8px;
@@ -1080,7 +960,9 @@
 	}
 
 	.compare-segment {
+		display: flex;
 		height: 100%;
+		flex: none;
 		justify-content: center;
 		align-items: center;
 	}
@@ -1338,6 +1220,13 @@
 		height: 144px;
 	}
 
+	.donut-chart {
+		width: 144px;
+		height: 144px;
+		border-radius: 50%;
+	}
+
+
 	.donut-fallback {
 		width: 144px;
 		height: 144px;
@@ -1355,13 +1244,13 @@
 	.donut-center {
 		position: absolute;
 		left: 32px;
-		top: 48px;
+		top: 32px;
 		width: 80px;
-		height: 48px;
+		height: 80px;
 		align-items: center;
 		justify-content: center;
 		background-color: #121820;
-		border-radius: 0px;
+		border-radius: 50%;
 	}
 
 	.donut-center-label {

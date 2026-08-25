@@ -1,18 +1,22 @@
 <template>
 	<view class="container">
-		<!-- <view>
-			<text class="item active" @click="change(1)">
-				待维护
-			</text>
-			<text class="item" @click="change(2)">
-				维护中
-			</text>
-		</view> -->
 		<view class="uni-list">
 			<view class="mode-switch">
 				<view class="mode-option" :class="index === current ? 'mode-option-active' : ''"
 					v-for="(item, index) in items" :key="item.value" @click="selectMode(index)">
 					<text class="mode-text" :class="index === current ? 'mode-text-active' : ''">{{item.name}}</text>
+				</view>
+			</view>
+			<view class="search-box">
+				<input class="search-input" type="text" v-model="serialNumberSearch" placeholder="请输入出厂编号查询"
+					placeholder-style="color: #A9B4C0;" />
+				<view class="search-actions">
+					<view class="search-btn" @click="searchBySerialNumber">
+						<text class="search-btn-text">查询</text>
+					</view>
+					<view class="reset-btn" @click="resetSearch" v-if="serialNumberSearch">
+						<text class="reset-btn-text">重置</text>
+					</view>
 				</view>
 			</view>
 		</view>
@@ -21,15 +25,23 @@
 				<text class="list-item-text-id">出厂编号</text>
 				<text class="list-item-text-epc">名称</text>
 				<text class="list-item-text-count">型号</text>
-				<text class="list-item-text-date">下次维护时间</text>
+				<text class="list-item-text-count">rfid标签</text>
+				<text class="list-item-text-rssi">使用人</text>
 			</view>
 			<view class="list-item" :class="index%2 == 0 ? 'gray':''" v-for="(item, index) in filterData"
-				v-bind:key="item.id" @click="itemClick(item)" @longpress="longTap(item)">
+				v-bind:key="item.id" @click="itemClick(item)">
 				<text class="list-item-text-id">{{item.serialNumber}}</text>
 				<text class="list-item-text-epc">{{formatProductName(item.productName)}}</text>
 				<text class="list-item-text-count">{{item.productType}}</text>
-				<text class="list-item-text-date"
-					:class="isWithin30Days(item.deviceUnit.nextMaintenanceDate)?'noactive':'active'">{{item.deviceUnit.nextMaintenanceDate}}</text>
+				<text class="list-item-text-count"
+					:class="(item.deviceUnit?.rfidTag1||item.deviceUnit?.rfidTag2)?'active':'noactive'">{{(item.deviceUnit?.rfidTag1||item.deviceUnit?.rfidTag2)?'已绑定':'未绑定'}}</text>
+				<text class="list-item-text-rssi"
+					:class="item.deviceUnit?.worker?.name ? 'green':'red' ">{{item.deviceUnit?.worker?.name||'未分配'}}</text>
+			</view>
+
+			<!-- 加载状态指示器 -->
+			<view class="loading-container" v-if="loading">
+				<text class="loading-text">加载中...</text>
 			</view>
 
 			<!-- 无更多数据提示 -->
@@ -37,9 +49,8 @@
 				<text class="no-more-text">没有更多数据了</text>
 			</view>
 		</scroll-view>
-		<view class="maintenance-footer">
+		<view class="inventory-footer">
 			<text class="count-data">设备总数：{{filterData.length}} / {{total}}</text>
-			<text class="batch-button" @click="weihu">一键维护当前所有设备</text>
 		</view>
 	</view>
 </template>
@@ -56,14 +67,19 @@
 	} from "@dcloudio/uni-app"
 	import {
 		getDeviceList,
-		getDeviceByRfid,
-		batchUpdateDeviceStatus
+		getDeviceByRfid
 	} from '../../api/urlList.js'
 	import eventManager from '../../utils/eventManager.js'
+	import {
+		safeNavigateTo,
+		safeSwitchTab
+	} from '../../utils/navigation.js'
 	const dataList = ref([])
 	const limit = ref(50)
 	const page = ref(1)
 	const total = ref(0)
+	const loading = ref(false)
+	const serialNumberSearch = ref('')
 
 	const items = ref([{
 			value: 'code',
@@ -77,76 +93,18 @@
 	])
 	const current = ref(0)
 
-	function change(e) {
-		console.log('e: ', e);
-	}
-
-	function weihu() {
-		const ids = filterData.value.map(item => item.id)
-		if (!ids.length) return
-		uni.showModal({
-			content: '是否维护该批次设备？',
-			success: (res) => {
-				if (res.confirm) {
-					batchUpdateDeviceStatus('MAINTAIN', ids).then(res => {
-						console.log('res: ', res);
-						uni.showToast({
-							title: '已添加至维护区'
-						})
-					}).catch(err => {
-							uni.showToast({
-								title:'添加失败',
-								icon:'error'
-							})
-							console.log('err: ', err);
-						}).finally(()=>{
-							uni.showToast({
-								title:'未知错误',
-								icon:'error'
-							})
-						})
-
-				}
-			}
-		})
-	}
-
 	function selectMode(index) {
 		current.value = index
 		eventManager.setMode(index)
 	}
 
-	function longTap(ite) {
-		uni.showModal({
-			content: `您确定要取消维护：${ite.serialNumber}号设备？`,
-			success(res) {
-				if (res.confirm) {
-					// console.log('确认', res);
-					dataList.value = dataList.value.filter(item => item.deviceCode != ite.deviceCode)
-				}
-			}
-		})
-	}
-
-	function isWithin30Days(inputDate) {
-		const now = new Date();
-		const date = new Date(inputDate);
-
-		// 计算时间差（毫秒）
-		const diff = now - date;
-
-		// 30 天对应的毫秒数
-		const thirtyDays = 30 * 24 * 60 * 60 * 1000;
-
-		// 如果 inputDate 在未来，可以取绝对值比较
-		return Math.abs(diff) < thirtyDays;
-	}
-
 	function itemClick(item) {
 		const cacheKey = `device_detail_${Date.now()}`
 		try {
-			uni.setStorageSync(cacheKey, JSON.stringify(item || {}))
-			uni.navigateTo({
+			const serializedItem = JSON.stringify(item || {})
+			uni.setStorageSync(cacheKey, serializedItem)
+			uni.setStorageSync('device_detail_fallback', serializedItem)
+			safeNavigateTo({
 				url: `/pages/bind/bind?cacheKey=${cacheKey}`,
 				fail: () => uni.removeStorageSync(cacheKey)
 			})
@@ -160,11 +118,19 @@
 	}
 
 	function formatProductName(name) {
+		if (!name) {
+			return '--'
+		}
+
 		if (name.includes('压缩')) {
 			return '压缩氧'
 		} else {
 			return '化学氧'
 		}
+	}
+
+	function getErrorMessage(error, fallback) {
+		return error?.data?.message?.message || error?.message || fallback
 	}
 	let requestFlag = false
 	let hasMore = true
@@ -176,12 +142,14 @@
 			return
 		}
 		requestFlag = true
+		loading.value = true
 
 		try {
 			const res = await getDeviceList({
 				limit: limit.value,
 				page: page.value + 1 // 请求下一页
 			})
+
 			// 检查是否还有更多数据
 			if (res.data.items.length === 0 || dataList.value.length >= res.data.total) {
 				hasMore = false
@@ -200,12 +168,14 @@
 
 
 		} catch (error) {
+			console.error('加载数据失败:', error)
 			uni.showToast({
 				title: '加载失败',
 				icon: 'error'
 			})
 		} finally {
 			requestFlag = false
+			loading.value = false
 		}
 	}
 
@@ -215,26 +185,22 @@
 		hasMore = true
 		requestFlag = false
 
-		const thirtyDaysLater = new Date();
-		thirtyDaysLater.setDate(thirtyDaysLater.getDate() + 30);
-
 		getDeviceList({
 			limit: limit.value,
-			page: page.value,
-			expiryDateFrom: new Date().toISOString().split('T')[0],
-			expiryDateTo: thirtyDaysLater.toISOString().split('T')[0]
+			page: page.value
 		}).then(res => {
 			dataList.value = res.data.items
 			limit.value = res.data.limit
 			page.value = res.data.page
 			total.value = res.data.total
+
 			// 如果第一页就加载完了所有数据，设置hasMore为false
 			if (res.data.items.length < limit.value || dataList.value.length >= res.data.total) {
 				hasMore = false
 			}
 		}).catch(err => {
 			uni.showToast({
-				title: err.data.message.message,
+				title: getErrorMessage(err, '设备列表加载失败'),
 				icon: 'error'
 			})
 		})
@@ -246,9 +212,12 @@
 
 	function getCodeFormUrl(url) {
 		//  http://124.207.154.87:9999/#/corporate-info?code=376300808500026825MLA1200325PQUD8254
-		const match = url.match(/[?&]code=([^&]+)/)
-		// console.log('match: ',match[1]);
-		return match[1]
+		if (!url) {
+			return ''
+		}
+
+		const match = String(url).match(/[?&]code=([^&]+)/)
+		return match && match[1] ? decodeURIComponent(match[1]) : ''
 	}
 
 	// 设置eventManager的回调函数
@@ -256,8 +225,9 @@
 		eventManager.setCallbacks({
 			onScanResult: (barcodeStr) => {
 				if (current.value == 1) return
-				DEVICECODE.value = getCodeFormUrl(barcodeStr)
-				if (!flag) return
+				DEVICECODE.value = getCodeFormUrl(barcodeStr) || String(barcodeStr || '').trim()
+				console.log("扫码结果: " + barcodeStr)
+				if (!flag || !DEVICECODE.value) return
 				reqData(DEVICECODE.value)
 			},
 			onInventoryComplete: (epcList) => {
@@ -275,9 +245,12 @@
 	onShow(() => {
 		acceptname.value = uni.getStorageSync('acceptname')
 		flag = true
+		setTimeout(() => {
+			try {
 
 		// 初始化eventManager
-		eventManager.init()
+		console.log('[RFID][device] onShow init')
+		console.log('[RFID][device] eventManager.init result', eventManager.init())
 		eventManager.setFlag(true)
 		eventManager.setMode(current.value)
 
@@ -287,7 +260,11 @@
 		// 初始化二维码扫描，以防扫描服务处于关闭状态，而无法调用扫描
 		eventManager.initBarcodeScan()
 		// 屏蔽二维码扫描扳机，以便app可以自定义触发
-		eventManager.disableBarcodeScanKey()
+			eventManager.disableBarcodeScanKey()
+			} catch (error) {
+				console.error('设备硬件模块初始化失败', error)
+			}
+		}, 0)
 	})
 
 	async function loadDeviceList() {
@@ -304,7 +281,6 @@
 			})
 			if (res.data.items.length !== 0) {
 				dataList.value = res.data.items
-				// dataList
 				uni.showToast({
 					title: '查询成功',
 					icon: 'success'
@@ -322,7 +298,7 @@
 				success(res) {
 					if (res.confirm) {
 						uni.setStorageSync('code', code)
-						uni.switchTab({
+						safeSwitchTab({
 							url: '/pages/accept/accept'
 						})
 					}
@@ -331,6 +307,70 @@
 			// deviceInfo.value = res.data.data
 			uni.hideLoading()
 		}
+	}
+
+	async function searchBySerialNumber() {
+		const keyword = serialNumberSearch.value.trim()
+		if (!keyword) {
+			uni.showToast({
+				title: '请输入出厂编号',
+				icon: 'none'
+			})
+			return
+		}
+		loading.value = true
+		try {
+			const res = await getDeviceList({
+				serialNumber: keyword
+			})
+			dataList.value = res.data.items
+			total.value = res.data.total
+			page.value = res.data.page
+			hasMore = false // 搜索后禁用分页加载
+			if (res.data.items.length === 0) {
+				uni.showToast({
+					title: '未查询到相关设备',
+					icon: 'none'
+				})
+			} else {
+				uni.showToast({
+					title: '查询成功',
+					icon: 'success'
+				})
+			}
+		} catch (error) {
+			console.error('按出厂编号查询失败:', error)
+			uni.showToast({
+				title: getErrorMessage(error, '查询失败'),
+				icon: 'error'
+			})
+		} finally {
+			loading.value = false
+		}
+	}
+
+	function resetSearch() {
+		serialNumberSearch.value = ''
+		page.value = 1
+		hasMore = true
+		requestFlag = false
+		getDeviceList({
+			limit: limit.value,
+			page: page.value
+		}).then(res => {
+			dataList.value = res.data.items
+			limit.value = res.data.limit
+			page.value = res.data.page
+			total.value = res.data.total
+			if (res.data.items.length < limit.value || dataList.value.length >= res.data.total) {
+				hasMore = false
+			}
+		}).catch(err => {
+			uni.showToast({
+				title: getErrorMessage(err, '重置失败'),
+				icon: 'error'
+			})
+		})
 	}
 
 	const filterData = computed(() => {
@@ -347,6 +387,7 @@
 		flag = false
 		// 设置eventManager标志位为false
 		eventManager.setFlag(false)
+		// 注意：不在这里销毁eventManager，因为它是单例，可能被其他页面使用
 	})
 </script>
 
@@ -354,13 +395,56 @@
 	.uni-list {
 		position: sticky;
 		top: 0;
-		z-index: 100;
+		z-index: 300;
 		background-color: #ebebeb;
+	}
+
+	.search-box {
+		flex-direction: row;
+		align-items: center;
+		padding: 10rpx 20rpx;
+		background-color: #fff;
+		border-bottom: 1px solid #e0e0e0;
+	}
+
+	.search-input {
+		flex: 1;
+		height: 60rpx;
+		padding: 0 20rpx;
+		font-size: 26rpx;
+		border-width: 1px;
+		border-color: #d0d0d0;
+		border-radius: 0px;
+		background-color: #f5f5f5;
+	}
+
+	.search-btn {
+		margin-left: 15rpx;
+		padding: 10rpx 25rpx;
+		background-color: #3cb600;
+		border-radius: 0px;
+	}
+
+	.search-btn-text {
+		color: #fff;
+		font-size: 26rpx;
+	}
+
+	.reset-btn {
+		margin-left: 15rpx;
+		padding: 10rpx 25rpx;
+		background-color: #999;
+		border-radius: 0px;
+	}
+
+	.reset-btn-text {
+		color: #fff;
+		font-size: 26rpx;
 	}
 
 	.list {
 		flex: 1;
-		height: 1100rpx;
+		min-height: 0;
 		background-color: #ebebeb;
 	}
 
@@ -370,7 +454,7 @@
 		background-color: #fff;
 		position: sticky;
 		top: 0;
-		z-index: 100;
+		z-index: 10;
 	}
 
 	.list-item {
@@ -386,13 +470,14 @@
 	}
 
 	.list-item-text-id {
-		width: 90px;
+		width: 95px;
+		text-align: center;
 		padding: 8px 5px;
 		font-size: 16px;
 	}
 
 	.list-item-text-epc {
-		width: 60px;
+		width: 70px;
 		text-align: center;
 		padding: 8px 5px;
 		font-size: 16px;
@@ -405,13 +490,13 @@
 		text-align: center;
 	}
 
-	.list-item-text-date {
-		width: 135px;
+	.list-item-text-rssi {
+		width: 65px;
 		padding: 8px 5px;
 		font-size: 16px;
+		border-radius: 0px;
 		text-align: center;
 	}
-
 
 	.red {
 		background-color: #e38749;
@@ -431,6 +516,19 @@
 		color: #fff;
 	}
 
+	.loading-container {
+		display: flex;
+		justify-content: center;
+		align-items: center;
+		padding: 20rpx;
+		background-color: #f5f5f5;
+	}
+
+	.loading-text {
+		color: #666;
+		font-size: 14px;
+	}
+
 	.no-more-container {
 		display: flex;
 		justify-content: center;
@@ -446,7 +544,14 @@
 
 	.container {
 		flex: 1;
+		display: flex;
+		flex-direction: column;
+		min-height: 100vh;
 		background-color: #0B0F14;
+	}
+
+	.inventory-footer {
+		flex-shrink: 0;
 	}
 
 	.uni-list {
@@ -457,13 +562,14 @@
 	}
 
 	.mode-switch {
-		flex-direction: row;
+		display:flex;
 		padding: 8px 16px;
 		justify-content: space-between;
 	}
 
 	.mode-option {
 		flex: 1;
+		display: flex;
 		height: 48px;
 		flex-direction: row;
 		align-items: center;
@@ -474,6 +580,10 @@
 		border-color: #526170;
 		border-radius: 0px;
 		color: #F4F7FA;
+	}
+
+	.mode-option + .mode-option {
+		margin-left: 8px;
 	}
 
 	.mode-option-active {
@@ -489,6 +599,68 @@
 	.mode-text-active {
 		font-weight: 600;
 		color: #0B0F14;
+	}
+
+	.search-box {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		padding: 8px 16px;
+		background-color: #121820;
+		border-bottom-color: #34414F;
+		position: relative;
+		z-index: 1;
+	}
+
+	.search-actions {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		flex-shrink: 0;
+	}
+
+	.search-input {
+		height: 48px;
+		padding: 0 16px;
+		font-family: monospace;
+		font-size: 15px;
+		color: #F4F7FA;
+		border-color: #526170;
+		border-radius: 0px;
+		background-color: #0B0F14;
+	}
+
+	.search-btn,
+	.reset-btn {
+		min-width: 64px;
+		height: 48px;
+		margin-left: 8px;
+		padding: 0 16px;
+		border-radius: 0px;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.search-btn {
+		background-color: #F5B301;
+	}
+
+	.reset-btn {
+		background-color: #283440;
+	}
+
+	.search-btn-text,
+	.reset-btn-text {
+		font-size: 15px;
+		font-weight: 600;
+	}
+
+	.search-btn-text {
+		color: #0B0F14;
+	}
+
+	.reset-btn-text {
+		color: #F4F7FA;
 	}
 
 	.list {
@@ -519,7 +691,7 @@
 	.list-item-text-id,
 	.list-item-text-epc,
 	.list-item-text-count,
-	.list-item-text-date {
+	.list-item-text-rssi {
 		flex-grow: 0;
 		flex-shrink: 0;
 		box-sizing: border-box;
@@ -530,6 +702,7 @@
 		line-height: 32px;
 		text-align: center;
 		color: #F4F7FA;
+		border-radius: 0px;
 	}
 
 	.list-item-text-id {
@@ -541,39 +714,50 @@
 		width: 72px;
 	}
 
-	.list-item-text-date {
-		width: 136px;
+	.list-item-text-rssi {
+		width: 80px;
+	}
+
+	.list-item-text-id,
+	.list-item-text-epc,
+	.list-item-text-count,
+	.list-item-text-rssi {
 		lines: 1;
 		text-overflow: ellipsis;
 		overflow: hidden;
+		color: #FFFFFF;
 	}
 
-	.active {
-		color: #32D583;
-	}
-
-	.noactive,
-	.red {
+	.red,
+	.noactive {
 		background-color: transparent;
 		color: #FF5A5F;
 	}
 
+	.active,
+	.green {
+		background-color: transparent;
+		color: #32D583;
+	}
+
+	.loading-container,
 	.no-more-container {
 		height: 48px;
 		padding: 8px 16px;
 		background-color: #121820;
 	}
 
+	.loading-text,
 	.no-more-text {
 		font-family: monospace;
 		font-size: 13px;
-		color: #A9B4C0;
+		color: #C8D0D8;
 	}
 
-	.maintenance-footer {
-		height: 64px;
+	.inventory-footer {
+		height: 48px;
 		display: flex;
-		justify-content: space-between;
+		justify-content: center;
 		align-items: center;
 		flex-direction: row;
 		padding: 8px 16px;
@@ -586,17 +770,6 @@
 	.count-data {
 		font-family: monospace;
 		font-size: 14px;
-		color: #A9B4C0;
-	}
-
-	.batch-button {
-		height: 48px;
-		padding: 0 16px;
-		background-color: #F5B301;
-		border-radius: 0px;
-		font-size: 14px;
-		font-weight: 600;
-		line-height: 48px;
-		color: #0B0F14;
+		color: #F5B301;
 	}
 </style>

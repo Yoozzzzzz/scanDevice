@@ -33,11 +33,11 @@
 		}
 		return colorMap[status] || 'info'
 	}
-	var main = plus.android.runtimeMainActivity()
+	var main
 	// UHF控制器，在App.vue中初始化
-	var hhwUHFController = getApp().globalData.hhwUHFController
+	var hhwUHFController
 	// 事件监听，在App.vue中初始化
-	var globalEvent = getApp().globalData.globalEvent
+	var globalEvent
 	// 声音
 	var voice_flag = true
 
@@ -72,6 +72,42 @@
 	const isReadingRFID = ref(false) // 是否正在读取RFID标签
 	const rfidReadCount = ref(0) // 已读取的RFID标签数量
 	let rfidTimeout = null // RFID读取超时定时器
+	function normalizeDetailPayload(rawData) {
+		let parsed = rawData
+		if (typeof rawData === 'string') {
+			try {
+				parsed = JSON.parse(rawData)
+			} catch (error) {
+				parsed = JSON.parse(decodeURIComponent(rawData))
+			}
+		}
+
+		if (!parsed || typeof parsed !== 'object') {
+			throw new Error('设备详情参数为空')
+		}
+
+		return {
+			...deviceInfo.value,
+			...parsed,
+			deviceUnit: {
+				...deviceInfo.value.deviceUnit,
+				...(parsed.deviceUnit || {})
+			}
+		}
+	}
+
+	function applyDetailPayload(rawData) {
+		const normalized = normalizeDetailPayload(rawData)
+		const hasDetail = !!(normalized.id || normalized.serialNumber || normalized.deviceCode)
+		if (!hasDetail) {
+			throw new Error('设备详情缺少关键字段')
+		}
+
+		deviceInfo.value = normalized
+		detailReady.value = true
+		detailError.value = ''
+	}
+
 	// 设置eventManager的回调函数
 	function setupEventManagerCallbacks() {
 		eventManager.setCallbacks({
@@ -136,30 +172,11 @@
 		if (!rawData) {
 			rawData = option.data || ''
 		}
+		if (!rawData) {
+			rawData = uni.getStorageSync('device_detail_fallback') || ''
+		}
 		try {
-			let parsed
-			if (typeof rawData === 'string') {
-				try {
-					parsed = JSON.parse(rawData)
-				} catch (error) {
-					parsed = JSON.parse(decodeURIComponent(rawData))
-				}
-			} else {
-				parsed = rawData
-			}
-			if (!parsed || typeof parsed !== 'object') {
-				throw new Error('设备详情参数为空')
-			}
-			deviceInfo.value = {
-				...deviceInfo.value,
-				...parsed,
-				deviceUnit: {
-					...deviceInfo.value.deviceUnit,
-					...(parsed.deviceUnit || {})
-				}
-			}
-			detailReady.value = true
-			detailError.value = ''
+			applyDetailPayload(rawData)
 		} catch (error) {
 			detailReady.value = false
 			detailError.value = '设备信息加载失败，请返回列表重试'
@@ -169,8 +186,12 @@
 
 	onShow(() => {
 		try {
+			var app = getApp()
+			main = plus.android.runtimeMainActivity()
+			hhwUHFController = app.globalData.hhwUHFController
 			// 初始化eventManager
-			eventManager.init()
+			console.log('[RFID][bind] onShow init')
+			console.log('[RFID][bind] eventManager.init result', eventManager.init())
 			eventManager.setFlag(true)
 			eventManager.setMode(1) // 设置为感应标签模式
 
@@ -869,5 +890,22 @@
 
 	.qr-image {
 		border-radius: 0px;
+	}
+	.page,
+	.container,
+	.section,
+	.button-group,
+	.action-panel,
+	.box {
+		box-sizing: border-box;
+		max-width: 100%;
+	}
+
+	.page {
+		overflow-x: hidden;
+	}
+
+	.box {
+		width: 100%;
 	}
 </style>

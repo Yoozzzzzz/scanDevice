@@ -13,6 +13,8 @@
             "type" : "uniCloud"
         },
         {
+            "customPlaygroundType" : "local",
+            "packageName" : "uni.app.UNIA6625F0",
             "playground" : "custom",
             "type" : "uni-app:app-android"
         }

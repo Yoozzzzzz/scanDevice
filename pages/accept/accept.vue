@@ -17,13 +17,14 @@
 	} from '../../api/urlList.js'
 	import eventManager from '../../utils/eventManager.js'
 
-	var main = plus.android.runtimeMainActivity()
+	var main
 	// UHF控制器，在App.vue中初始化
-	var hhwUHFController = getApp().globalData.hhwUHFController
+	var hhwUHFController
 	// 事件监听，在App.vue中初始化
-	var globalEvent = getApp().globalData.globalEvent
+	var globalEvent
 	let flag = false
 	let DEVICECODE = ref('')
+	const hasAcceptDetail = ref(false)
 	let deviceInfo = ref({
 		"picUrl": "",
 		"code": "",
@@ -88,6 +89,8 @@
 	onShow(() => {
 		acceptname.value = uni.getStorageSync('acceptname')
 		flag = true
+		setTimeout(() => {
+			try {
 
 		// 初始化eventManager
 		eventManager.init()
@@ -100,7 +103,11 @@
 		// 初始化二维码扫描，以防扫描服务处于关闭状态，而无法调用扫描
 		eventManager.initBarcodeScan()
 		// 屏蔽二维码扫描扳机，以便app可以自定义触发
-		eventManager.disableBarcodeScanKey()
+				eventManager.disableBarcodeScanKey()
+			} catch (error) {
+				console.error('验收硬件模块初始化失败', error)
+			}
+		}, 0)
 
 		let code = uni.getStorageSync('code')
 		console.log('code: ', code);
@@ -146,12 +153,22 @@
 					url: `http://124.207.154.87:9999/prod-api/application/qrcode/product/v1?code=${code}`,
 					method: 'GET'
 				})
-				deviceInfo.value = res.data.data
+				const result = res.data.data || {}
+				deviceInfo.value = {
+					...deviceInfo.value,
+					...result,
+					oldProductInfo: {
+						...deviceInfo.value.oldProductInfo,
+						...(result.oldProductInfo || {})
+					}
+				}
+				hasAcceptDetail.value = !!(deviceInfo.value.code || deviceInfo.value.serialNumber || deviceInfo.value.oldProductInfo.productName)
 				uni.showToast({
 					title: '点击日期选择',
 					icon: 'none'
 				})
 			} catch (errors) {
+				hasAcceptDetail.value = false
 				//TODO handle the exception
 				console.log('errors: ', errors);
 			}
@@ -278,6 +295,7 @@
 
 		// 重置扫码状态
 		DEVICECODE.value = ''
+		hasAcceptDetail.value = false
 		if (lock) {
 			uni.showToast({
 				title: '验收成功',
@@ -388,101 +406,102 @@
 </script>
 
 <template>
-	<scroll-view class="container" scroll-y="true">
-		<!-- 显示扫描结果 -->
-		<view class="result-container" v-if="deviceInfo.code">
-			<view class="button-group button-group-top">
-				<button type="warn" @click="reset()" class="reset-btn reject-btn">不合格</button>
-				<button type="primary" @click="resetForNextDevice" class="reset-btn approve-btn">验收通过</button>
-			</view>
-			<view class="section border-none pad-none">
-				<text class="title">基本信息</text>
-				<view class="info-item">
-					<text class="label">产品代码：</text>
-					<text class="value">{{ deviceInfo.code }}</text>
+	<view class="page">
+		<scroll-view class="container" scroll-y="true">
+			<!-- 显示扫描结果 -->
+			<view class="result-container" v-if="hasAcceptDetail">
+				<view class="button-group button-group-top">
+					<button type="warn" @click="reset()" class="reset-btn reject-btn">不合格</button>
+					<button type="primary" @click="resetForNextDevice" class="reset-btn approve-btn">验收通过</button>
 				</view>
-				<view class="info-item">
-					<text class="label serial-label">出厂编号：</text>
-					<text class="value serial-number">{{ deviceInfo.serialNumber }}</text>
+				<view class="section border-none pad-none">
+					<text class="title">基本信息</text>
+					<view class="info-item">
+						<text class="label">产品代码：</text>
+						<text class="value">{{ deviceInfo.code }}</text>
+					</view>
+					<view class="info-item">
+						<text class="label serial-label">出厂编号：</text>
+						<text class="value serial-number">{{ deviceInfo.serialNumber }}</text>
+					</view>
+					<view class="info-item">
+						<text class="label">企业名称：</text>
+						<text class="value wide-value">{{ deviceInfo.oldProductInfo.enterpriseName }}</text>
+					</view>
+					<view class="info-item">
+						<text class="label">企业地址：</text>
+						<text class="value">{{ deviceInfo.oldProductInfo.enterpriseAddress }}</text>
+					</view>
+					<view class="info-item">
+						<text class="label">产品名称：</text>
+						<text class="value">{{ deviceInfo.oldProductInfo.productName }}</text>
+					</view>
+					<view class="info-item">
+						<text class="label">产品型号：</text>
+						<text class="value">{{ deviceInfo.oldProductInfo.productType }}</text>
+					</view>
+					<view class="info-item">
+						<text class="label">安标证号：</text>
+						<text class="value">{{ deviceInfo.oldProductInfo.productSafeCode }}</text>
+					</view>
+					<view class="info-item">
+						<text class="label">证书状态：</text>
+						<text class="value">{{ deviceInfo.oldProductInfo.safetyStatus}}</text>
+					</view>
+					<view class="info-item">
+						<text class="label">验收人：</text>
+						<text class="value">{{ acceptname }}</text>
+					</view>
+					<view class="info-item">
+						<text class="label">生产时间：</text>
+						<picker mode="date" :value="manufactureDate" :start="getDate('start')" :end="getDate('end')"
+							@change="bindmanufactureDateChange">
+							<text class="manufactureDate">{{manufactureDate}}</text>
+						</picker>
+					</view>
+					<view class="info-item">
+						<text class="label">到货时间：</text>
+						<picker mode="date" :value="arrivalDate" :start="getDate('start')" :end="getDate('end')"
+							@change="bindarrivalDateChange">
+							<text class="arrivalDate">{{arrivalDate}}</text>
+						</picker>
+					</view>
+					<view class="info-item">
+						<text class="label">验收时间：</text>
+						<picker mode="date" :value="acceptanceDate" :start="getDate('start')" :end="getDate('end')"
+							@change="bindDateChange">
+							<text class="accept-date">{{acceptanceDate}}</text>
+						</picker>
+					</view>
 				</view>
-				<view class="info-item">
-					<text class="label">企业名称：</text>
-					<text class="value wide-value">{{ deviceInfo.oldProductInfo.enterpriseName }}</text>
-				</view>
-				<view class="info-item">
-					<text class="label">企业地址：</text>
-					<text class="value">{{ deviceInfo.oldProductInfo.enterpriseAddress }}</text>
-				</view>
-				<view class="info-item">
-					<text class="label">产品名称：</text>
-					<text class="value">{{ deviceInfo.oldProductInfo.productName }}</text>
-				</view>
-				<view class="info-item">
-					<text class="label">产品型号：</text>
-					<text class="value">{{ deviceInfo.oldProductInfo.productType }}</text>
-				</view>
-				<view class="info-item">
-					<text class="label">安标证号：</text>
-					<text class="value">{{ deviceInfo.oldProductInfo.productSafeCode }}</text>
-				</view>
-				<view class="info-item">
-					<text class="label">证书状态：</text>
-					<text class="value">{{ deviceInfo.oldProductInfo.safetyStatus}}</text>
-				</view>
-				<view class="info-item">
-					<text class="label">验收人：</text>
-					<text class="value">{{ acceptname }}</text>
-				</view>
-				<view class="info-item">
-					<text class="label">生产时间：</text>
-					<picker mode="date" :value="manufactureDate" :start="getDate('start')" :end="getDate('end')"
-						@change="bindmanufactureDateChange">
-						<text class="manufactureDate">{{manufactureDate}}</text>
-					</picker>
-				</view>
-				<view class="info-item">
-					<text class="label">到货时间：</text>
-					<picker mode="date" :value="arrivalDate" :start="getDate('start')" :end="getDate('end')"
-						@change="bindarrivalDateChange">
-						<text class="arrivalDate">{{arrivalDate}}</text>
-					</picker>
-				</view>
-				<view class="info-item">
-					<text class="label">验收时间：</text>
-					<picker mode="date" :value="acceptanceDate" :start="getDate('start')" :end="getDate('end')"
-						@change="bindDateChange">
-						<text class="accept-date">{{acceptanceDate}}</text>
-					</picker>
-				</view>
-				<!-- <view class="info-item">
-					<text class="label">是否到货验收：</text>
-					<text class="value">{{ deviceInfo.latestAddress?'已验收':'未验收'}}</text>
-				</view>
-				<view class="info-item">
-					<text class="label">验收地址：</text>
-					<text class="value">{{ deviceInfo.latestAddress||'未验收'}}</text>
-				</view> -->
-			</view>
-			<!-- 二维码图片 -->
-			<view class="section" v-if="deviceInfo.qrCodeRul" @click="preImg([deviceInfo.qrCodeRul])">
-				<text class="title">二维码</text>
-				<view class="box">
-					<image :src="deviceInfo.qrCodeRul" mode="aspectFit" class="qr-image"></image>
+				<view class="section" v-if="deviceInfo.qrCodeRul" @click="preImg([deviceInfo.qrCodeRul])">
+					<text class="title">二维码</text>
+					<view class="box">
+						<image :src="deviceInfo.qrCodeRul" mode="aspectFit" class="qr-image"></image>
+					</view>
 				</view>
 			</view>
-		</view>
-		<!-- 无数据提示 -->
-		<view v-else class="no-data">
-			<text class="no-data-text">暂无数据，请扫码查询</text>
-		</view>
-	</scroll-view>
+			<view v-else class="no-data">
+				<text class="no-data-text">暂无数据，请扫码查询</text>
+			</view>
+		</scroll-view>
+	</view>
 </template>
 
 <style>
+	.page {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		min-height: 100vh;
+		background-color: #0B0F14;
+	}
+
 	.container {
 		flex: 1;
 		display: flex;
 		flex-direction: column;
+		min-height: 100%;
 	}
 
 	.section {
@@ -757,5 +776,21 @@
 		height: 176px;
 		border-radius: 0px;
 		transform: none;
+	}
+	.page,
+	.container,
+	.section,
+	.button-group,
+	.box {
+		box-sizing: border-box;
+		max-width: 100%;
+	}
+
+	.page {
+		overflow-x: hidden;
+	}
+
+	.box {
+		width: 100%;
 	}
 </style>

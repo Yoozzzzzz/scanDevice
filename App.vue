@@ -1,53 +1,111 @@
 <script>
-	let main = plus.android.runtimeMainActivity();
-	console.log('main: ',main.plusGetAttribute());
-	// ！！！为了保证UHF正常关闭下电，延迟退出APP！！！
-	if (uni.getSystemInfoSync().platform == 'android') {
+	var main = null
+	var hhwUHFController = null
+
+	function isAppAndroid() {
+		// #ifdef APP-PLUS
+		return typeof plus !== 'undefined' && plus.os && plus.os.name === 'Android'
+		// #endif
+
+		// #ifndef APP-PLUS
+		return false
+		// #endif
+	}
+
+	function initNativeContext(app, options = {}) {
+		var loadPlugins = !!options.loadPlugins
+		var warnOnError = options.warnOnError !== false
+		console.log('[RFID][App] initNativeContext', {
+			loadPlugins: loadPlugins,
+			appPlus: typeof plus !== 'undefined',
+			android: typeof plus !== 'undefined' && !!plus.android,
+			os: typeof plus !== 'undefined' && plus.os ? plus.os.name : 'unknown'
+		})
+
+		if (!isAppAndroid()) {
+			return false
+		}
+
+		try {
+			main = plus.android.runtimeMainActivity()
+			if (loadPlugins) {
+				app.globalData.hhwUHFController = app.globalData.hhwUHFController || uni.requireNativePlugin('HL-HHWUHFController')
+				app.globalData.globalEvent = app.globalData.globalEvent || uni.requireNativePlugin('globalEvent')
+				console.log('[RFID][App] plugins loaded', {
+					hhwUHFController: !!app.globalData.hhwUHFController,
+					globalEvent: !!app.globalData.globalEvent
+				})
+			}
+			hhwUHFController = app.globalData.hhwUHFController
+			return !!main
+		} catch (error) {
+			console.error('[RFID][App] native init failed', error && error.stack ? error.stack : error)
+			if (warnOnError) {
+				console.error('原生插件初始化失败', error)
+			}
+			return false
+		}
+	}
+
+	function overrideQuit() {
+		if (!isAppAndroid() || !main || !plus.runtime) {
+			return
+		}
+
 		plus.runtime.quit = function() {
 			setTimeout(() => {
 				main.finish()
 			}, 10)
-		};
+		}
 	}
-	var hhwUHFController;
 
 	export default {
 		globalData: {
-			hhwUHFController: uni.requireNativePlugin('HL-HHWUHFController'),
-			globalEvent: uni.requireNativePlugin('globalEvent')
+			hhwUHFController: null,
+			globalEvent: null
 		},
 		onLaunch: function() {
-			hhwUHFController = getApp().globalData.hhwUHFController;
+			console.log('[RFID][App] onLaunch')
+			var app = getApp()
+			if (initNativeContext(app, { loadPlugins: true, warnOnError: false })) {
+				overrideQuit()
+			}
 		},
 		onShow: function() {
-			// 开启插件java接口的日志打印
-			hhwUHFController.setDebuggable(true, result => {
-				console.log("App Show", "setDebuggable: " + result);
-			});
-			// 初始化超高频（UHF），上电
-			var enterTime = Date.now();
-			var outTime = enterTime;
-			hhwUHFController.initUhf(result => {
-				outTime = Date.now();
-				console.log("App Show", "initUHF: " + result, "cusTime: " + (outTime - enterTime));
-				// uni.showToast({
-				// 	title: result,
-				// 	icon: "none",
-				// 	duration: 1000
-				// });
-			});
+			console.log('[RFID][App] onShow')
+			var app = getApp()
+			if (!initNativeContext(app, { loadPlugins: true, warnOnError: false }) || !app.globalData.hhwUHFController) {
+				return
+			}
+
+			hhwUHFController = app.globalData.hhwUHFController
+
+			try {
+				hhwUHFController.setDebuggable(true, result => {
+					console.log('App Show', 'setDebuggable: ' + result)
+				})
+
+				var enterTime = Date.now()
+				hhwUHFController.initUhf(result => {
+					console.log('[RFID][App] initUHF result', result, 'cusTime: ' + (Date.now() - enterTime))
+				})
+			} catch (error) {
+				console.error('UHF 上电失败', error)
+			}
 		},
 		onHide: function() {
-			// 关闭超高频（UHF），下电
-			hhwUHFController.closeUhf(result => {
-				console.log("App Hide", "closeUhf: " + result);
-				// uni.showToast({
-				// 	title: result,
-				// 	icon: "none",
-				// 	duration: 1000
-				// });
-			});
-		},
+			if (!isAppAndroid() || !hhwUHFController) {
+				return
+			}
+
+			try {
+				hhwUHFController.closeUhf(result => {
+					console.log('App Hide', 'closeUhf: ' + result)
+				})
+			} catch (error) {
+				console.error('UHF 下电失败', error)
+			}
+		}
 	}
 </script>
 <!-- 

@@ -1,9 +1,9 @@
 {
-    "name" : "HHWUHFDemo",
+    "name" : "自救器管理系统",
     "appid" : "__UNI__A6625F0",
     "description" : "超高频测试软件",
-    "versionName" : "1.1.1",
-    "versionCode" : 111,
+    "versionName" : "2.0.1",
+    "versionCode" : 126,
     "transformPx" : false,
     /* 5+App特有相关 */
     "app-plus" : {
@@ -110,8 +110,7 @@
                     "parameters" : {}
                 }
             }
-        },
-        "renderer" : "native"
+        }
     },
     /* 快应用特有相关 */
     "quickapp" : {},

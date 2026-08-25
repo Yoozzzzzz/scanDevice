@@ -66,9 +66,6 @@ const request = (options, address = false) => {
 							title: '登录已过期，请重新登录',
 							icon: 'none'
 						});
-						uni.switchTab({
-							url: '/pages/mine/mine'
-						});
 						reject(res);
 					} else {
 						uni.showToast({

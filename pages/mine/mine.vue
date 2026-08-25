@@ -727,4 +727,18 @@
 		margin-top: 16px;
 		line-height: 48px;
 	}
+	.container,
+	.login-container,
+	.user-container,
+	.login-form,
+	.user-header,
+	.button-group,
+	.set-server-btn {
+		box-sizing: border-box;
+		max-width: 100%;
+	}
+
+	.container {
+		overflow-x: hidden;
+	}
 </style>
