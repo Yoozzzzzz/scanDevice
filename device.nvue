@@ -1,0 +1,539 @@
+<template>
+	<view class="container">
+		<view class="uni-list">
+			<radio-group @change="radioChange" style="flex-direction:row;padding: 20rpx;justify-content: space-around;">
+				<label style="flex-direction:row;padding: 20rpx;" v-for="(item, index) in items" :key="item.value">
+					<view>
+						<radio :value="item.value" :checked="index === current" />
+					</view>
+					<view>{{item.name}}</view>
+				</label>
+			</radio-group>
+		</view>
+		<scroll-view scroll-top="0" scroll-y="true" class="list" @scrolltolower="loadmore">
+			<view class="list-item-head">
+				<text class="list-item-text-id">出厂编号</text>
+				<text class="list-item-text-epc">名称</text>
+				<text class="list-item-text-count">型号</text>
+				<text class="list-item-text-count">rfid标签</text>
+				<text class="list-item-text-rssi">使用人</text>
+			</view>
+			<view class="list-item" :class="index%2 == 0 ? 'gray':''" v-for="(item, index) in filterData"
+				v-bind:key="item.id" @click="itemClick(item)">
+				<text class="list-item-text-id">{{item.serialNumber}}</text>
+				<text class="list-item-text-epc">{{formatProductName(item.productName)}}</text>
+				<text class="list-item-text-count">{{item.productType}}</text>
+				<text class="list-item-text-count"
+					:class="(item.deviceUnit.rfidTag1||item.deviceUnit.rfidTag2)?'active':'noactive'">{{(item.deviceUnit.rfidTag1||item.deviceUnit.rfidTag2)?'已绑定':'未绑定'}}</text>
+				<text class="list-item-text-rssi"
+					:class="item.deviceUnit.worker?.name ? 'green':'red' ">{{item.deviceUnit.worker?.name||'未分配'}}</text>
+			</view>
+
+			<!-- 加载状态指示器 -->
+			<view class="loading-container" v-if="loading">
+				<text class="loading-text">加载中...</text>
+			</view>
+
+			<!-- 无更多数据提示 -->
+			<view class="no-more-container" v-if="!hasMore && dataList.length > 0">
+				<text class="no-more-text">没有更多数据了</text>
+			</view>
+		</scroll-view>
+		<view class="green" style="display: flex;justify-content: center;flex-direction: row;padding: 12rpx;">
+			<text>设备总数：{{filterData.length}} / {{total}}</text>
+		</view>
+	</view>
+</template>
+
+<script setup>
+	import {
+		ref,
+		computed
+	} from 'vue'
+	import {
+		onLoad,
+		onShow,
+		onHide
+	} from "@dcloudio/uni-app"
+	import {
+		getDeviceList,
+		getDeviceByRfid
+	} from '../../api/urlList.js'
+	const dataList = ref([])
+	const limit = ref(50)
+	const page = ref(1)
+	const total = ref(0)
+	const loading = ref(false)
+
+	const items = ref([{
+			value: 'code',
+			name: '扫描二维码',
+			checked: 'true'
+		},
+		{
+			value: 'rfid',
+			name: '感应标签'
+		}
+	])
+	const current = ref(0)
+
+	function radioChange(evt) {
+		for (let i = 0; i < items.value.length; i++) {
+			if (items.value[i].value === evt.detail.value) {
+				current.value = i;
+				break;
+			}
+		}
+	}
+
+	function itemClick(item) {
+		uni.navigateTo({
+			url: `/pages/bind/bind?data=${JSON.stringify(item)}`
+		})
+	}
+
+	function formatProductName(name) {
+		if (name.includes('压缩')) {
+			return '压缩氧'
+		} else {
+			return '化学氧'
+		}
+	}
+	let requestFlag = false
+	let hasMore = true
+
+	async function loadmore() {
+		// 防止重复请求
+		if (requestFlag || !hasMore) {
+			console.log('请求中或已无更多数据，跳过')
+			return
+		}
+		requestFlag = true
+		loading.value = true
+
+		try {
+			const res = await getDeviceList({
+				limit: limit.value,
+				page: page.value + 1 // 请求下一页
+			})
+
+			// 检查是否还有更多数据
+			if (res.data.items.length === 0 || dataList.value.length >= res.data.total) {
+				hasMore = false
+				uni.showToast({
+					mask: true,
+					title: '没有更多了',
+					icon: 'none'
+				})
+				return
+			}
+			// 合并新数据到现有数据
+			dataList.value = [...dataList.value, ...res.data.items]
+			// 更新分页信息
+			page.value = res.data.page
+			total.value = res.data.total
+
+
+		} catch (error) {
+			console.error('加载数据失败:', error)
+			uni.showToast({
+				title: '加载失败',
+				icon: 'error'
+			})
+		} finally {
+			requestFlag = false
+			loading.value = false
+		}
+	}
+
+	onShow(() => {
+		// 重置分页状态
+		page.value = 1
+		hasMore = true
+		requestFlag = false
+
+		getDeviceList({
+			limit: limit.value,
+			page: page.value
+		}).then(ress => {
+			dataList.value = ress.data.items
+			limit.value = ress.data.limit
+			page.value = ress.data.page
+			total.value = ress.data.total
+
+			// 如果第一页就加载完了所有数据，设置hasMore为false
+			if (ress.data.items.length < limit.value || dataList.value.length >= ress.data.total) {
+				hasMore = false
+			}
+		}).catch(err => {
+			uni.showToast({
+				title: '数据加载失败',
+				icon: 'error'
+			})
+		})
+	})
+	var main = plus.android.runtimeMainActivity()
+	// UHF控制器，在App.vue中初始化
+	var hhwUHFController = getApp().globalData.hhwUHFController
+	// 事件监听，在App.vue中初始化
+	var globalEvent = getApp().globalData.globalEvent
+	let flag = false
+	let DEVICECODE = ref('')
+	var keyDownTime = 1;
+	const acceptname = ref('')
+
+	function disableBarcodeScanKey() {
+		var Intent = plus.android.importClass("android.content.Intent")
+		var intent = new Intent("com.rfid.KEY_SET")
+		var keyValueArray = ["137"]
+		intent.putExtra("keyValueArray", keyValueArray)
+		intent.putExtra("137", false)
+		main.sendBroadcast(intent)
+	}
+	// 初始化二维码扫描
+	function initBarcodeScan() {
+		var Intent = plus.android.importClass("android.content.Intent")
+		var intent = new Intent("com.rfid.SCAN_INIT")
+		main.sendBroadcast(intent);
+	}
+
+	// 触发二维码扫描
+	function startBarcodeScan() {
+		var Intent = plus.android.importClass("android.content.Intent")
+		var intent = new Intent("com.rfid.SCAN_CMD")
+		main.sendBroadcast(intent);
+	}
+	// 暂停二维码扫描
+	function stopBarcodeScan() {
+		var Intent = plus.android.importClass("android.content.Intent")
+		var intent = new Intent("com.rfid.STOP_SCAN")
+		main.sendBroadcast(intent);
+	}
+
+	function stopInventory() {
+		// 停止盘点，注意stopInventory中的参数值需要和startInventory第一个参数值对应
+		hhwUHFController.stopInventory(true)
+	}
+
+	function startInventory() {
+		console.log('开始感应标签');
+		hhwUHFController.setCancleInventoryFilter();
+		// 盘点过滤数据
+		//var fdata = hexString2Bytes("0b54c56384b36fdd5204e9d1")
+		// 盘点过滤数据区域，1 => EPC区，2 => TID区，3 => USER区
+		//var fbank = 1
+		// 盘点过滤起始地址，指标签数据区域的起始地址，比如：3，代表从标签数据区的第3*2个字节开始匹配数据；EPC区需要从2开始，详情参考“标签读写注意事项”中关于EPC区数据结构的描述
+		//var fstartaddr = 2
+		// 显示匹配的标签，或不匹配的标签。true => 显示匹配的标签，false => 显示不匹配的标签
+		//var matching = true
+		// 设置盘点过滤条件
+		//hhwUHFController.setInventoryFilter(fdata, fbank, fstartaddr, matching, result => {
+		//	console.log("inventory inventory", "setInventoryFilter " + result)
+		//})
+		hhwUHFController.startInventory(30, 0, false, 0, true, result => {
+			console.log("inventory inventory", "startInventory " + result)
+		})
+		// })
+	}
+
+	function getCodeFormUrl(url) {
+		//  http://124.207.154.87:9999/#/corporate-info?code=376300808500026825MLA1200325PQUD8254
+		const match = url.match(/[?&]code=([^&]+)/)
+		// console.log('match: ',match[1]);
+		return match[1]
+	}
+	onShow(() => {
+		console.log("inventory Show")
+		acceptname.value = uni.getStorageSync('acceptname')
+		flag = true
+		// 初始化二维码扫描，以防扫描服务处于关闭状态，而无法调用扫描
+		initBarcodeScan()
+		// 屏蔽二维码扫描扳机，以便app可以自定义触发
+		disableBarcodeScanKey()
+
+		// 监听功能按键，触发扫描
+		var IntentFilter = plus.android.importClass('android.content.IntentFilter')
+
+		// 功能按键监听器
+		var filter = new IntentFilter()
+		filter.addAction("android.rfid.FUN_KEY")
+		receiver = plus.android.implements('io.dcloud.feature.internal.reflect.BroadcastReceiver', {
+			onReceive: function(context, intent) {
+				plus.android.importClass(intent)
+				var code = intent.getIntExtra("keyCode", 0)
+				var keyDown = intent.getBooleanExtra("keydown", false)
+				if (keyDown && keyDownTime == 1 && code == 134 && flag) {
+					if (current.value == 0) {
+						// 开始扫描
+						startBarcodeScan()
+					} else {
+						// 开始超高频
+						epcList.value = []
+						startInventory()
+					}
+					keyDownTime++
+				} else if (!keyDown) {
+					// 停止扫描
+					stopBarcodeScan()
+					stopInventory()
+					// console.log('epcList.value: ', epcList.value);
+					// console.log('tagList.value: ', tagList.value);
+					keyDownTime = 1
+					if (flag && current.value == 1) {
+						loadDeviceList().then(ressss => {
+							dataList.value = ressss.filter(r => r.status === 'fulfilled').map(
+								r => r.value.data)
+							console.log('ressss: ', dataList.value);
+						}).catch(errrr => {
+							console.log('errrr: ', errrr);
+						})
+					}
+				}
+			}
+		})
+		main.registerReceiver(receiver, filter)
+
+		// 添加扫码结果监听器
+		var scanResultFilter = new IntentFilter()
+		scanResultFilter.addAction("com.rfid.SCAN")
+		scanResultReceiver = plus.android.implements('io.dcloud.feature.internal.reflect.BroadcastReceiver', {
+			onReceive: (context, intent) => {
+				plus.android.importClass(intent)
+				// 获取扫码结果数据
+				var data = intent.getByteArrayExtra("data")
+				// console.log('data: ', data);
+				if (data) {
+					var barcodeStr = '';
+					for (var i = 0; i < data.length; i++) {
+						barcodeStr += String.fromCharCode(data[i]);
+					}
+					DEVICECODE.value = getCodeFormUrl(barcodeStr)
+					console.log("扫码结果: " + barcodeStr)
+					if (!flag) return
+					reqData(DEVICECODE.value)
+				}
+			}
+		})
+		main.registerReceiver(scanResultReceiver, scanResultFilter)
+	})
+
+	async function loadDeviceList() {
+		const arr = epcList.value.map(epc => getDeviceByRfid(epc))
+		const devices = await Promise.allSettled(arr)
+		return devices
+	}
+	async function reqData(code) {
+		try {
+			const res = await getDeviceList({
+				deviceCode: code.trim()
+			})
+			if (res.data.items.length !== 0) {
+				console.log(res.data.items);
+				dataList.value = res.data.items
+				// dataList
+				uni.showToast({
+					title: '查询成功',
+					icon: 'success'
+				})
+			}
+		} catch (error) {
+			uni.showLoading({
+				mask: true,
+				title: '加载中'
+			})
+			uni.setStorageSync('code', code)
+			// const res = await uni.request({
+			// 	url: `http://plm.aqbz.org:9999/prod-api/application/qrcode/product/v1?code=${code}`,
+			// 	method: 'GET'
+			// })
+			uni.showModal({
+				content: '该设备尚未入库，是否前往入库验收',
+				success(res) {
+					console.log('确认',res);
+					if(res.confirm){
+						uni.switchTab({
+							url: '/pages/accept/accept'
+						})
+					}
+				}
+			})
+			// deviceInfo.value = res.data.data
+			uni.hideLoading()
+		}
+	}
+
+	const tagList = ref([])
+	const epcList = ref([])
+	var offset = 50
+	onLoad(() => {
+		//字节数组转十六进制字符
+		function bytes2HexString(byteArray) {
+			return Array.from(byteArray, function(byte) {
+				return ('0' + (byte & 0xFF).toString(16)).slice(-2)
+			}).join('')
+		}
+		globalEvent.addEventListener('uhf_tag_event', function(e) {
+			var result = e.tag_info_list
+			if (result == null) {
+				return
+			}
+			// 接收盘点到的标签信息
+			for (var i = 0; i < result.length; i++) {
+				var id = i
+				var epc = bytes2HexString(result[i].EpcId)
+				var rssi = result[i].RSSI
+				var tag = {
+					id: id,
+					epc: epc,
+					count: 1,
+					rssi: rssi,
+				}
+				var index = epcList.value.indexOf(epc)
+				if (index == -1) {
+					tag.id = epcList.value.length
+					if (tagList.value.length < offset) {
+						tagList.value.push(tag)
+					}
+					epcList.value.push(epc)
+				} else {
+					tag.id = index
+					tag.count = tagList.value[index].count + 1
+					if (index < tagList.value.length) {
+						tagList.value.splice(index, 1, tag)
+					}
+					tagList.value.splice(index, 1, tag)
+				}
+			}
+			console.log('epcList.value: ', epcList.value);
+			// page_state.tagsAmount = epcList.length
+		})
+	})
+
+
+
+	const filterData = computed(() => {
+		const seen = new Set()
+		return dataList.value.reduce((acc, item) => {
+			if (!seen.has(item.id)) {
+				seen.add(item.id)
+				acc.push(item)
+			}
+			return acc
+		}, [])
+	})
+	onHide(() => {
+		console.log("device Hide")
+		flag = false
+		// 注销按键监听
+		main.unregisterReceiver(receiver)
+	})
+</script>
+
+<style scoped>
+	.uni-list {
+		position: sticky;
+		top: 0;
+		z-index: 100;
+		background-color: #ebebeb;
+	}
+
+	.list {
+		flex: 1;
+		height: 1100rpx;
+		background-color: #ebebeb;
+	}
+
+	.list-item-head {
+		display: flex;
+		flex-direction: row;
+		background-color: #fff;
+		position: sticky;
+		top: 0;
+		z-index: 100;
+	}
+
+	.list-item {
+		display: flex;
+		flex-direction: row;
+		background-color: #fff;
+		border-bottom: 1px solid gray;
+		padding: 12rpx;
+	}
+
+	.gray {
+		background-color: #c8c8c8;
+	}
+
+	.list-item-text-id {
+		width: 95px;
+		text-align: center;
+		padding: 8px 5px;
+		font-size: 16px;
+	}
+
+	.list-item-text-epc {
+		width: 70px;
+		text-align: center;
+		padding: 8px 5px;
+		font-size: 16px;
+	}
+
+	.list-item-text-count {
+		width: 85px;
+		padding: 8px 5px;
+		font-size: 16px;
+		text-align: center;
+	}
+
+	.list-item-text-rssi {
+		width: 65px;
+		padding: 8px 5px;
+		font-size: 16px;
+		border-radius: 8rpx;
+		text-align: center;
+	}
+
+	.red {
+		background-color: #e38749;
+		color: #fff;
+	}
+
+	.active {
+		color: #00bf00;
+	}
+
+	.noactive {
+		color: #cc0000;
+	}
+
+	.green {
+		background-color: #3cb600;
+		color: #fff;
+	}
+
+	.loading-container {
+		display: flex;
+		justify-content: center;
+		align-items: center;
+		padding: 20rpx;
+		background-color: #f5f5f5;
+	}
+
+	.loading-text {
+		color: #666;
+		font-size: 14px;
+	}
+
+	.no-more-container {
+		display: flex;
+		justify-content: center;
+		align-items: center;
+		padding: 20rpx;
+		background-color: #f5f5f5;
+	}
+
+	.no-more-text {
+		color: #999;
+		font-size: 14px;
+	}
+</style>

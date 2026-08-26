@@ -2,8 +2,8 @@
     "name" : "自救器管理系统",
     "appid" : "__UNI__A6625F0",
     "description" : "超高频测试软件",
-    "versionName" : "3.1.1",
-    "versionCode" : 141,
+    "versionName" : "3.1.5",
+    "versionCode" : 145,
     "transformPx" : false,
     /* 5+App特有相关 */
     "app-plus" : {
