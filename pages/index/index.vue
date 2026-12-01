@@ -146,6 +146,10 @@
 	import {
 		dashboard
 	} from '../../api/urlList.js'
+	import {
+		safeNavigateTo,
+		safeSwitchTab
+	} from '../../utils/navigation.js'
 
 	const loading = ref(true)
 	const fetchError = ref('')
@@ -201,12 +205,12 @@
 			return
 		}
 		if (action.type === 'switchTab') {
-			uni.switchTab({
+			safeSwitchTab({
 				url: action.url
 			})
 			return
 		}
-		uni.navigateTo({
+		safeNavigateTo({
 			url: action.url,
 			fail: () => {
 				uni.showToast({

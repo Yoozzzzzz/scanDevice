@@ -1,3 +1,5 @@
+import { safeSwitchTab } from '../utils/navigation.js';
+
 const BASE_URL = 'http://192.168.6.168:9320/api/v1'; // 基础接口地址
 const ABW_URL = 'http://app.aqbz.cn:8085'; // 安标网接口地址
 const TIMEOUT = 2000; // 超时时间
@@ -40,7 +42,6 @@ const request = (options, address = false) => {
 				},
 			});
 		} else {
-			console.log(!uni.getStorageSync('url'), '=========')
 			let url = null 
 			if(uni.getStorageSync('url')){
 				url = uni.getStorageSync('url')
@@ -66,6 +67,10 @@ const request = (options, address = false) => {
 							title: '登录已过期，请重新登录',
 							icon: 'none'
 						});
+						// mine 是 tabBar 页面，必须用 switchTab，navigateTo 在 App 端会失败
+						safeSwitchTab({
+							url: '/pages/mine/mine'
+						})
 						reject(res);
 					} else {
 						uni.showToast({

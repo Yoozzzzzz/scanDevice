@@ -1,5 +1,13 @@
 let isNavigating = false
 let pendingTimer = null
+let watchdogTimer = null
+
+function clearWatchdog() {
+	if (watchdogTimer) {
+		clearTimeout(watchdogTimer)
+		watchdogTimer = null
+	}
+}
 
 function normalizeUrl(url) {
 	if (!url) {
@@ -42,11 +50,17 @@ function createNavigateMethod(methodName) {
 		}
 
 		isNavigating = true
+		clearWatchdog()
+		watchdogTimer = setTimeout(() => {
+			isNavigating = false
+			watchdogTimer = null
+		}, 1500)
 		const complete = options.complete
 		const fail = options.fail
 		uni[methodName]({
 			...options,
 			fail: (...args) => {
+				clearWatchdog()
 				isNavigating = false
 				releasePending(0)
 				if (typeof fail === 'function') {
@@ -54,6 +68,7 @@ function createNavigateMethod(methodName) {
 				}
 			},
 			complete: (...args) => {
+				clearWatchdog()
 				releasePending()
 				if (typeof complete === 'function') {
 					complete(...args)
