@@ -8,28 +8,28 @@
 				</view>
 			</view>
 			<view class="search-box">
-				<input class="search-input" type="text" v-model="serialNumberSearch" placeholder="请输入出厂编号查询"
-					placeholder-style="color: #64748B;" />
+				<input class="search-input" type="text" v-model="searchText" placeholder="出厂编号或使用人姓名"
+					placeholder-style="color: #64748B;" @confirm="searchByKeyword" />
 				<view class="search-actions">
-					<view class="search-btn" @click="searchBySerialNumber">
+					<view class="search-btn" @click="searchByKeyword">
 						<text class="search-btn-text">查询</text>
 					</view>
-					<view class="reset-btn" @click="resetSearch" v-if="serialNumberSearch">
+					<view class="reset-btn" @click="resetSearch" v-if="searchText || filtered">
 						<text class="reset-btn-text">重置</text>
 					</view>
 				</view>
 			</view>
 		</view>
-		<scroll-view scroll-top="0" scroll-y="true" class="list" @scrolltolower="loadmore">
-			<view class="list-item-head">
-				<text class="list-item-text-id">出厂编号</text>
-				<text class="list-item-text-epc">名称</text>
-				<text class="list-item-text-count">型号</text>
-				<text class="list-item-text-count">rfid标签</text>
-				<text class="list-item-text-rssi">使用人</text>
-			</view>
-			<view class="list-item" :class="index%2 == 0 ? 'gray':''" v-for="(item, index) in filterData"
-				v-bind:key="item.id" @click="itemClick(item)">
+		<view class="list-item-head">
+			<text class="list-item-text-id">出厂编号</text>
+			<text class="list-item-text-epc">名称</text>
+			<text class="list-item-text-count">型号</text>
+			<text class="list-item-text-count">RFID 标签</text>
+			<text class="list-item-text-rssi">使用人</text>
+		</view>
+		<scroll-view :key="revision" scroll-y="true" class="list" @scrolltolower="loadmore">
+			<view class="list-item" :class="index%2 == 0 ? 'gray':''" v-for="(item, index) in dataList"
+				:key="item.deviceCode" @click="itemClick(item)">
 				<text class="list-item-text-id">{{item.serialNumber}}</text>
 				<text class="list-item-text-epc">{{formatProductName(item.productName)}}</text>
 				<text class="list-item-text-count">{{item.productType}}</text>
@@ -39,47 +39,58 @@
 					:class="item.deviceUnit?.worker?.name ? 'green':'red' ">{{item.deviceUnit?.worker?.name||'未分配'}}</text>
 			</view>
 
-			<!-- 加载状态指示器 -->
-			<view class="loading-container" v-if="loading">
-				<text class="loading-text">加载中...</text>
+			<view v-if="loading" class="loading-container">
+				<text class="loading-text">加载中…</text>
 			</view>
-
-			<!-- 无更多数据提示 -->
-			<view class="no-more-container" v-if="!hasMore && dataList.length > 0">
+			<view v-else-if="error" class="no-more-container" @click="loadmore">
+				<text class="no-more-text">{{ error }}</text>
+			</view>
+			<view v-else-if="!dataList.length" class="no-more-container">
+				<text class="no-more-text">{{ offline ? '本机未查到，请联网核对' : '未查到相关设备' }}</text>
+			</view>
+			<view v-else-if="!hasMore" class="no-more-container">
 				<text class="no-more-text">没有更多数据了</text>
 			</view>
 		</scroll-view>
 		<view class="inventory-footer">
-			<text class="count-data">设备总数：{{filterData.length}} / {{total}}</text>
+			<view>
+				<text class="count-data">{{ offline ? '离线' : '设备' }} {{ dataList.length }} / {{ total }}</text>
+				<text v-if="cacheTime" class="cache-time">本机快照 {{ cacheTime }}</text>
+			</view>
+			<button size="mini" :disabled="!cacheTime && caching" @click="changeSource">
+				{{ offline ? '重新联网' : cacheTime ? '离线查询' : caching ? '缓存中…' : '更新缓存' }}
+			</button>
 		</view>
 	</view>
 </template>
 
 <script setup>
-	import {
-		ref,
-		computed
-	} from 'vue'
-	import {
-		onLoad,
-		onShow,
-		onHide
-	} from "@dcloudio/uni-app"
-	import {
-		getDeviceList,
-		getDeviceByRfid
-	} from '../../api/urlList.js'
+	import { ref, computed } from 'vue'
+	import { onShow, onHide } from '@dcloudio/uni-app'
+	import { accountScope, ensureAccount } from '../../utils/rfidStorage.js'
+	import { localIndex, refreshIndex } from '../../utils/placementIndex.js'
+	import { originalCode } from '../../utils/cabinetTask.js'
+	import { onlinePage, pageSize, searchSnapshot } from '../../utils/deviceList.js'
 	import eventManager from '../../utils/eventManager.js'
-	import {
-		safeNavigateTo,
-		safeSwitchTab
-	} from '../../utils/navigation.js'
+	import { safeNavigateTo, safeSwitchTab } from '../../utils/navigation.js'
+
 	const dataList = ref([])
-	const limit = ref(50)
-	const page = ref(1)
 	const total = ref(0)
-	const loading = ref(false)
-	const serialNumberSearch = ref('')
+	const loading = ref(true)
+	const error = ref('')
+	const searchText = ref('')
+	const query = ref({})
+	const revision = ref(0)
+	const offline = ref(false)
+	const caching = ref(false)
+	const cacheTime = ref('')
+	const hasMore = computed(() => dataList.value.length < total.value)
+	const filtered = computed(() => Object.keys(query.value).length > 0)
+	let active = false
+	let owner = ''
+	let snapshot
+	let matches = []
+	let page = 0
 
 	const items = ref([{
 			value: 'code',
@@ -104,6 +115,18 @@
 	}
 
 	function itemClick(item) {
+		if (!owner || owner !== accountScope()) return
+		if (offline.value) {
+			const unit = item.deviceUnit
+			uni.showModal({
+				title: '出厂编号 ' + item.serialNumber,
+				content: [item.productName + ' ' + item.productType, '使用人 ' + (unit.worker?.name || '未分配'),
+					'标签 1 ' + (unit.rfidTag1 || '未绑定'), '标签 2 ' + (unit.rfidTag2 || '未绑定'),
+					'本机快照 ' + cacheTime.value + '，仅供核对'].join('\n'),
+				showCancel: false
+			})
+			return
+		}
 		const cacheKey = `device_detail_${Date.now()}`
 		try {
 			const serializedItem = JSON.stringify(item || {})
@@ -134,267 +157,187 @@
 		}
 	}
 
-	function getErrorMessage(error, fallback) {
-		return error?.data?.message?.message || error?.message || fallback
+	function useSnapshot(index) {
+		if (!index?.capturedAt) return
+		snapshot = index
+		const d = new Date(index.capturedAt)
+		const two = n => String(n).padStart(2, '0')
+		cacheTime.value = d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()) +
+			' ' + two(d.getHours()) + ':' + two(d.getMinutes())
 	}
-	let requestFlag = false
-	let hasMore = true
+
+	async function updateCache(manual = false) {
+		if (!owner || caching.value) return
+		const scope = owner
+		caching.value = true
+		try {
+			const index = await refreshIndex()
+			if (active && scope === owner && !offline.value) {
+				useSnapshot(index)
+				if (manual && !index?.capturedAt) uni.showToast({ title: '请更新服务端后再缓存', icon: 'none' })
+			}
+		} catch {
+			if (manual && active && owner === scope) {
+				uni.showToast({ title: '缓存失败，请检查网络和可用空间', icon: 'none' })
+			}
+		} finally {
+			if (scope === owner) caching.value = false
+		}
+	}
+
+	function changeSource() {
+		if (!owner) return
+		if (offline.value) {
+			offline.value = false
+			updateCache()
+		} else {
+			useSnapshot(localIndex(owner))
+			if (!snapshot) return updateCache(true)
+			offline.value = true
+		}
+		search(query.value)
+	}
+
+	function search(params = {}) {
+		if (!owner) return
+		revision.value++
+		query.value = params
+		page = 0
+		matches = []
+		dataList.value = []
+		total.value = 0
+		loading.value = false
+		error.value = ''
+		return loadmore()
+	}
 
 	async function loadmore() {
-		// 防止重复请求
-		if (requestFlag || !hasMore) {
-			console.log('请求中或已无更多数据，跳过')
-			return
-		}
-		requestFlag = true
+		if (!active || !owner || loading.value || (page && !hasMore.value)) return
+		const version = revision.value
+		const currentRequest = () => active && revision.value === version && owner === accountScope()
+		if (!currentRequest()) return
 		loading.value = true
-
+		error.value = ''
 		try {
-			const res = await getDeviceList({
-				limit: limit.value,
-				page: page.value + 1 // 请求下一页
-			})
-
-			// 检查是否还有更多数据
-			if (res.data.items.length === 0 || dataList.value.length >= res.data.total) {
-				hasMore = false
-				uni.showToast({
-					mask: true,
-					title: '没有更多了',
-					icon: 'none'
-				})
-				return
-			}
-			// 合并新数据到现有数据
-			dataList.value = [...dataList.value, ...res.data.items]
-			// 更新分页信息
-			page.value = res.data.page
-			total.value = res.data.total
-
-
-		} catch (error) {
-			console.error('加载数据失败:', error)
-			uni.showToast({
-				title: '加载失败',
-				icon: 'error'
-			})
-		} finally {
-			requestFlag = false
-			loading.value = false
-		}
-	}
-
-	onShow(() => {
-		// 重置分页状态
-		page.value = 1
-		hasMore = true
-		requestFlag = false
-
-		getDeviceList({
-			limit: limit.value,
-			page: page.value
-		}).then(res => {
-			dataList.value = res.data.items
-			limit.value = res.data.limit
-			page.value = res.data.page
-			total.value = res.data.total
-
-			// 如果第一页就加载完了所有数据，设置hasMore为false
-			if (res.data.items.length < limit.value || dataList.value.length >= res.data.total) {
-				hasMore = false
-			}
-		}).catch(err => {
-			uni.showToast({
-				title: getErrorMessage(err, '设备列表加载失败'),
-				icon: 'error'
-			})
-		})
-	})
-
-	let flag = false
-	let DEVICECODE = ref('')
-	const acceptname = ref('')
-
-	function getCodeFormUrl(url) {
-		//  http://124.207.154.87:9999/#/corporate-info?code=376300808500026825MLA1200325PQUD8254
-		if (!url) {
-			return ''
-		}
-
-		const match = String(url).match(/[?&]code=([^&]+)/)
-		return match && match[1] ? decodeURIComponent(match[1]) : ''
-	}
-
-	// 设置eventManager的回调函数
-	function setupEventManager() {
-		eventManager.setCallbacks({
-			onScanResult: (barcodeStr) => {
-				if (current.value == 1) return
-				DEVICECODE.value = getCodeFormUrl(barcodeStr) || String(barcodeStr || '').trim()
-				console.log("扫码结果: " + barcodeStr)
-				if (!flag || !DEVICECODE.value) return
-				reqData(DEVICECODE.value)
-			},
-			onInventoryComplete: (epcList) => {
-				loadDeviceList().then(res => {
-					dataList.value = res.filter(r => r.status === 'fulfilled').map(
-						r => r.value.data)
-					// console.log('ressss: ', dataList.value);
-				}).catch(errrr => {
-					console.log('errrr: ', errrr);
-				})
-			}
-		})
-	}
-
-	onShow(() => {
-		acceptname.value = uni.getStorageSync('acceptname')
-		flag = true
-		setTimeout(() => {
-			try {
-
-		// 初始化eventManager
-		console.log('[RFID][device] onShow init')
-		console.log('[RFID][device] eventManager.init result', eventManager.init())
-		eventManager.setFlag(true)
-		eventManager.setMode(current.value)
-
-		// 设置回调函数
-		setupEventManager()
-
-		// 初始化二维码扫描，以防扫描服务处于关闭状态，而无法调用扫描
-		if (current.value === 0) {
-			eventManager.initBarcodeScan()
-		}
-		// 屏蔽二维码扫描扳机，以便app可以自定义触发
-			eventManager.disableBarcodeScanKey()
-			} catch (error) {
-				console.error('设备硬件模块初始化失败', error)
-			}
-		}, 0)
-	})
-
-	async function loadDeviceList() {
-		// 从eventManager获取epcList
-		const epcList = eventManager.epcList
-		const arr = epcList.map(epc => getDeviceByRfid(epc))
-		const devices = await Promise.allSettled(arr)
-		return devices
-	}
-	async function reqData(code) {
-		try {
-			const res = await getDeviceList({
-				deviceCode: code.trim()
-			})
-			if (res.data.items.length !== 0) {
-				dataList.value = res.data.items
-				uni.showToast({
-					title: '查询成功',
-					icon: 'success'
-				})
-			} else {
-				throw new Error('未找到')
-			}
-		} catch (error) {
-			uni.showLoading({
-				mask: true,
-				title: '加载中'
-			})
-			uni.showModal({
-				content: '该设备尚未入库，是否前往入库验收',
-				success(res) {
-					if (res.confirm) {
-						uni.setStorageSync('code', code)
-						safeSwitchTab({
-							url: '/pages/accept/accept'
-						})
+			if (!offline.value) {
+				try {
+					const data = await onlinePage(query.value, page + 1)
+					if (!currentRequest()) return
+					const seen = new Set(dataList.value.map(row => row.deviceCode))
+					dataList.value = dataList.value.concat(data.items.filter(row => !seen.has(row.deviceCode)))
+					total.value = data.items.length ? data.total : dataList.value.length
+					page++
+					if (!total.value && query.value.deviceCode) offerAcceptance(query.value.deviceCode)
+					return
+				} catch (err) {
+					if (!currentRequest()) return
+					if (err?.statusCode >= 400 && err.statusCode < 500) {
+						error.value = '设备查询失败，请重试'
+						return
 					}
+					useSnapshot(localIndex(owner))
+					if (!snapshot) {
+						error.value = '连接失败，本机暂无设备列表，请联网重试'
+						return
+					}
+					offline.value = true
 				}
-			})
-			// deviceInfo.value = res.data.data
-			uni.hideLoading()
+			}
+			// 中途断网时从同一份本机快照重建已展示的页，避免混入不同时间的记录。
+			if (!matches.length) matches = searchSnapshot(snapshot.devices, query.value)
+			total.value = matches.length
+			page++
+			dataList.value = matches.slice(0, page * pageSize)
+		} finally {
+			if (version === revision.value) loading.value = false
 		}
 	}
 
-	async function searchBySerialNumber() {
-		const keyword = serialNumberSearch.value.trim()
-		if (!keyword) {
-			uni.showToast({
-				title: '请输入出厂编号',
-				icon: 'none'
-			})
-			return
-		}
-		loading.value = true
-		try {
-			const res = await getDeviceList({
-				serialNumber: keyword
-			})
-			dataList.value = res.data.items
-			total.value = res.data.total
-			page.value = res.data.page
-			hasMore = false // 搜索后禁用分页加载
-			if (res.data.items.length === 0) {
-				uni.showToast({
-					title: '未查询到相关设备',
-					icon: 'none'
-				})
-			} else {
-				uni.showToast({
-					title: '查询成功',
-					icon: 'success'
-				})
+	function offerAcceptance(code) {
+		uni.showModal({
+			content: '该设备尚未入库，是否前往入库验收',
+			success(res) {
+				if (res.confirm && active && owner === accountScope()) {
+					uni.setStorageSync('code', code)
+					safeSwitchTab({ url: '/pages/accept/accept' })
+				}
 			}
-		} catch (error) {
-			console.error('按出厂编号查询失败:', error)
-			uni.showToast({
-				title: getErrorMessage(error, '查询失败'),
-				icon: 'error'
-			})
-		} finally {
-			loading.value = false
-		}
+		})
+	}
+
+	function searchByKeyword() {
+		const keyword = searchText.value.trim()
+		search(keyword ? { keyword } : {})
 	}
 
 	function resetSearch() {
-		serialNumberSearch.value = ''
-		page.value = 1
-		hasMore = true
-		requestFlag = false
-		getDeviceList({
-			limit: limit.value,
-			page: page.value
-		}).then(res => {
-			dataList.value = res.data.items
-			limit.value = res.data.limit
-			page.value = res.data.page
-			total.value = res.data.total
-			if (res.data.items.length < limit.value || dataList.value.length >= res.data.total) {
-				hasMore = false
-			}
-		}).catch(err => {
-			uni.showToast({
-				title: getErrorMessage(err, '重置失败'),
-				icon: 'error'
-			})
-		})
+		searchText.value = ''
+		search()
 	}
 
-	const filterData = computed(() => {
-		const seen = new Set()
-		return dataList.value.reduce((acc, item) => {
-			if (!seen.has(item.id)) {
-				seen.add(item.id)
-				acc.push(item)
+	function setupEventManager() {
+		eventManager.init()
+		eventManager.setFlag(true)
+		eventManager.setMode(current.value)
+		eventManager.setCallbacks({
+			onScanResult(raw) {
+				if (!active || current.value !== 0) return
+				const deviceCode = originalCode(raw)
+				if (!deviceCode) return uni.showToast({ title: '请扫描有效设备码', icon: 'none' })
+				searchText.value = ''
+				search({ deviceCode })
+			},
+			onInventoryComplete(epcs) {
+				if (!active || current.value !== 1 || !epcs.length) return
+				searchText.value = ''
+				search({ epcs: [...epcs] })
 			}
-			return acc
-		}, [])
+		})
+		if (current.value === 0) eventManager.initBarcodeScan()
+		eventManager.disableBarcodeScanKey()
+	}
+
+	onShow(async () => {
+		active = true
+		loading.value = true
+		const version = ++revision.value
+		try {
+			const scope = await ensureAccount()
+			if (!active || !scope || scope !== accountScope() || revision.value !== version) return
+			owner = scope
+			useSnapshot(localIndex(owner))
+			resetSearch()
+			updateCache()
+			setTimeout(() => {
+				if (!active || owner !== scope) return
+				try { setupEventManager() } catch (e) {
+					uni.showToast({ title: '设备硬件模块初始化失败', icon: 'none' })
+				}
+			}, 0)
+		} catch (err) {
+			if (active && version === revision.value) {
+				loading.value = false
+				error.value = err.message || '请检查登录状态和设备连接'
+			}
+		}
 	})
+
 	onHide(() => {
-		flag = false
-		// 设置eventManager标志位为false
+		active = false
+		revision.value++
+		owner = ''
+		offline.value = false
+		caching.value = false
+		cacheTime.value = ''
+		searchText.value = ''
+		query.value = {}
+		loading.value = false
+		error.value = ''
+		snapshot = null
+		matches = []
+		dataList.value = []
+		total.value = 0
 		eventManager.setFlag(false)
-		// 注意：不在这里销毁eventManager，因为它是单例，可能被其他页面使用
 	})
 </script>
 
@@ -459,9 +402,7 @@
 		display: flex;
 		flex-direction: row;
 		background-color: #fff;
-		position: sticky;
-		top: 0;
-		z-index: 10;
+		flex-shrink: 0;
 	}
 
 	.list-item {
@@ -553,7 +494,8 @@
 		flex: 1;
 		display: flex;
 		flex-direction: column;
-		min-height: 100vh;
+		height: 100vh;
+		overflow: hidden;
 		background-color: #FFFFFF;
 	}
 
@@ -639,6 +581,8 @@
 
 	.search-btn,
 	.reset-btn {
+		display: flex;
+		box-sizing: border-box;
 		min-width: 64px;
 		height: 48px;
 		margin-left: 8px;
@@ -713,23 +657,24 @@
 	}
 
 	.list-item-text-id {
-		width: 96px;
+		width: 25%;
 	}
 
 	.list-item-text-epc,
 	.list-item-text-count {
-		width: 72px;
+		width: 19%;
 	}
 
 	.list-item-text-rssi {
-		width: 80px;
+		width: 18%;
 	}
 
 	.list-item-text-id,
 	.list-item-text-epc,
 	.list-item-text-count,
 	.list-item-text-rssi {
-		lines: 1;
+		white-space: nowrap;
+		padding: 8px 2px;
 		text-overflow: ellipsis;
 		overflow: hidden;
 		color: #1F2937;
@@ -762,18 +707,15 @@
 	}
 
 	.inventory-footer {
-		height: 48px;
 		display: flex;
-		justify-content: center;
+		justify-content: space-between;
 		align-items: center;
-		flex-direction: row;
-		padding: 8px 16px;
-		background-color: #FFFFFF;
-		border-top-width: 1px;
-		border-top-style: solid;
-		border-top-color: #E2E8F0;
+		padding: 6px 14px;
+		border-top: 1px solid #E2E8F0;
 	}
 
+	.inventory-footer button { margin: 0; color: #125db4; }
+	.cache-time { display: block; font-size: 12px; color: #64748B; }
 	.count-data {
 		font-family: monospace;
 		font-size: 14px;
