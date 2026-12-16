@@ -52,7 +52,8 @@
 					<text class="logout-text">退出</text>
 				</view>
 			</view>
-			<button class="set-server-btn" @click="scanCode">扫码设置服务器地址</button>
+			<button class="set-server-btn" @click="goToSettings">RFID 功率与系统设置</button>
+			<!-- <button class="set-server-btn" @click="scanCode">扫码设置服务器地址</button> -->
 		</scroll-view>
 	</view>
 </template>
@@ -66,15 +67,14 @@
 	import {
 		onShow
 	} from '@dcloudio/uni-app'
-	import w_md5 from "../../utils/w_md5.js"
+	import { safeNavigateTo } from '../../utils/navigation.js'
+	import { clearLogin, serverUrl, setServerUrl } from '../../api/index.js'
+	import { refreshIndex } from '../../utils/placementIndex.js'
 	import {
 		loginApi
 	} from '../../api/urlList.js'
 
-	const loginForm = ref({
-		username: 'super',
-		password: 'sft1234560'
-	})
+	const loginForm = ref({ username: '', password: '' })
 	const userInfo = ref({
 		acceptname: '',
 		phone: ''
@@ -117,8 +117,11 @@
 
 	// 登录表单提交
 	async function formSubmit(e) {
-		console.log('form发生了submit事件，携带数据为：' + JSON.stringify(e.detail.value))
-		const data = e.detail.value
+		const { username, password } = e.detail.value
+		if (!username?.trim() || !password) {
+			uni.showToast({ title: '请输入账号和密码', icon: 'none' })
+			return
+		}
 
 		// 显示加载提示
 		uni.showLoading({
@@ -126,17 +129,16 @@
 		})
 
 		try {
-			// 调用登录API
-			const res = await loginApi({
-				username: data.username || 'super',
-				password: data.password || 'sft1234560'
-			})
-			console.log(res.data.user.name, 'res=======')
+			const server = serverUrl()
+			const res = await loginApi({ username: username.trim(), password })
+			if (server !== serverUrl()) throw new Error('服务地址已变更，请重新登录')
 			// 保存登录信息
 			uni.setStorageSync('token', res.data.accessToken)
-			// uni.setStorageSync('acceptname',res.data.user.name || data.acceptname || '用户')
+			uni.setStorageSync('rfidAccount', { id: res.data.user.id, server })
+			loginForm.value.password = ''
 			uni.setStorageSync('acceptname', res.data.user.name || '用户')
 			uni.setStorageSync('phone', res.data.user.phone || null)
+			refreshIndex().catch(() => console.warn('暂未更新离线上柜编号表'))
 
 			// 更新用户信息
 			userInfo.value.acceptname = res.data.user.name || '用户'
@@ -182,9 +184,7 @@
 			success: (res) => {
 				if (res.confirm) {
 					// 清除登录信息
-					uni.removeStorageSync('token')
-					uni.removeStorageSync('acceptname')
-					uni.removeStorageSync('phone')
+					clearLogin()
 
 					// 重置用户信息
 					userInfo.value.acceptname = ''
@@ -221,7 +221,7 @@
 	}
 
 	function goToSettings() {
-		uni.navigateTo({
+		safeNavigateTo({
 			url: '/pages/set/set',
 			success: () => {
 				console.log('跳转到设置页面成功')
@@ -274,7 +274,8 @@
 					return
 				}
 				// 写入本地存储，api/index.js 会自动读取该 key 作为请求基础地址
-				uni.setStorageSync('url', parsed)
+				setServerUrl(parsed)
+				checkLoginStatus()
 				uni.showToast({
 					title: '扫码设置成功',
 					icon: 'success'

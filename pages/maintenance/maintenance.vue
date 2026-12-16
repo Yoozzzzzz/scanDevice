@@ -29,7 +29,7 @@
 				<text class="list-item-text-epc">{{formatProductName(item.productName)}}</text>
 				<text class="list-item-text-count">{{item.productType}}</text>
 				<text class="list-item-text-date"
-					:class="isWithin30Days(item.deviceUnit.nextMaintenanceDate)?'noactive':'active'">{{item.deviceUnit.nextMaintenanceDate}}</text>
+					:class="isWithin30Days(item.deviceUnit?.nextMaintenanceDate)?'noactive':'active'">{{item.deviceUnit?.nextMaintenanceDate}}</text>
 			</view>
 
 			<!-- 无更多数据提示 -->
@@ -52,13 +52,14 @@
 	import {
 		onLoad,
 		onShow,
-		onHide
+		onHide,
+		onUnload
 	} from "@dcloudio/uni-app"
 	import {
 		getDeviceList,
-		getDeviceByRfid,
-		batchUpdateDeviceStatus
+		getDeviceByRfid
 	} from '../../api/urlList.js'
+	import { confirmDeviceStatus } from '../../utils/deviceStatus.js'
 	import eventManager from '../../utils/eventManager.js'
 	import {
 		safeNavigateTo,
@@ -86,32 +87,8 @@
 	}
 
 	function weihu() {
-		const ids = filterData.value.map(item => item.id)
-		if (!ids.length) return
-		uni.showModal({
-			content: '是否维护该批次设备？',
-			success: (res) => {
-				if (res.confirm) {
-					batchUpdateDeviceStatus('MAINTAIN', ids).then(res => {
-						console.log('res: ', res);
-						uni.showToast({
-							title: '已添加至维护区'
-						})
-					}).catch(err => {
-							uni.showToast({
-								title:'添加失败',
-								icon:'error'
-							})
-							console.log('err: ', err);
-						}).finally(()=>{
-							uni.showToast({
-								title:'未知错误',
-								icon:'error'
-							})
-						})
-
-				}
-			}
+		confirmDeviceStatus('MAINTAIN', filterData.value, updated => {
+			dataList.value = dataList.value.filter(item => !updated.has(item.deviceUnit?.id))
 		})
 	}
 
@@ -350,11 +327,13 @@
 			return acc
 		}, [])
 	})
-	onHide(() => {
+	function releaseScanner() {
+		if (!flag) return
 		flag = false
-		// 设置eventManager标志位为false
 		eventManager.setFlag(false)
-	})
+	}
+	onHide(releaseScanner)
+	onUnload(releaseScanner)
 </script>
 
 <style scoped>

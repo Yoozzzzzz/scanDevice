@@ -10,9 +10,10 @@ export const loginApi = (data) => {
 }
 
 // getDeviceList
-export const getDeviceList = (params) => {
+export const getDeviceList = (params, silent = false) => {
 	return request({
 		url: '/devices',
+		silent,
 		data: params,
 		method: 'GET'
 	})
@@ -28,16 +29,14 @@ export const bindingDeviceRfid = (data) => {
 		method: 'PUT'
 	})
 }
-// weihu 
 export const batchUpdateDeviceStatus = (status, ids) => {
+	const data = { unitIds: ids }
+	if (status === 'SCRAPPED') data.remake = 'pda现场确认'
 	return request({
 		url: `/devices/units/batch-update-status/${status}`,
-		data: {
-			unitIds: ids
-		},
+		data,
 		method: 'PUT'
 	})
-
 }
 
 
@@ -51,9 +50,10 @@ export const loginABW = (data) => {
 }
 
 // 根据rfid查询设备信息
-export const getDeviceByRfid = (rfidTag) => {
+export const getDeviceByRfid = (rfidTag, silent = false) => {
 	return request({
 		url: `/devices/rfid/${rfidTag}`,
+		silent,
 		method: 'GET'
 	})
 }
@@ -73,3 +73,23 @@ export const dashboard = () => {
 		url: '/dashboard'
 	})
 }
+
+export const currentProfile = () => request({ url: '/auth/profile' })
+export const cabinetList = page => request({ url: '/cabinets', data: { page, limit: 100 } })
+export const placementCodes = () => request({
+	url: '/binding-management/assets/scan-index', data: { view: 'devices' }, silent: true, timeout: 15000
+})
+export const uploadPlacements = data => request({
+	url: '/binding-management/assets/scan-batch', method: 'POST', data, timeout: 30000
+})
+export const downloadCabinet = data => request({
+	url: '/binding-management/rfid-tasks', method: 'POST', data, timeout: 15000
+})
+export const uploadCabinet = (id, data) => request({
+	url: `/binding-management/rfid-tasks/${id}/upload`, method: 'POST', data, timeout: 30000
+})
+export const addRfidTag = data => request({
+	url: '/binding-management/rfid-tag', method: 'POST', data, timeout: 15000
+})
+export const requestResult = id => request({ url: '/issuance/requests/' + id })
+export const refreshDevice = id => request({ url: `/devices/${id}` })
