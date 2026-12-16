@@ -5,6 +5,15 @@
 		</view>
 		<view class="settings-list">
 			<view class="setting-group">
+				<text class="title">RFID 读取功率</text>
+				<view v-for="kind in ['bind','inventory']" :key="kind">
+					<text>{{ kind === 'bind' ? '绑定及柜前补扫' : '查询及盘点' }}　{{ power[kind] }}</text>
+					<slider :min="1" :max="30" :value="power[kind]" @change="power[kind] = $event.detail.value" />
+					<button class="scan-btn" :disabled="testing" @click="testAndSave(kind)">测试并保存功率</button>
+				</view>
+				<text>柜前先用低功率，隔离实物后试读。功率不代表距离。</text>
+			</view>
+			<view class="setting-group">
 				<form @submit="formSubmit" @reset="formReset">
 					<view class="setting-item">
 						<label class="title">服务器地址：</label>
@@ -47,6 +56,24 @@
 	import {
 		onShow
 	} from '@dcloudio/uni-app'
+	import { readPower } from '../../utils/rfid.js'
+	import { setServerUrl } from '../../api/index.js'
+	import eventManager from '../../utils/eventManager.js'
+	const power = ref({ bind: readPower('bind'), inventory: readPower('inventory') })
+	const testing = ref(false)
+	async function testAndSave(kind) {
+		const value = power.value[kind]
+		testing.value = true
+		try {
+			await eventManager.testPower(value)
+			uni.setStorageSync('uhf.power.' + kind, value)
+			uni.showToast({ title: '功率已回读并保存' })
+		} catch (error) {
+			uni.showToast({ title: error.message || '未保存，请检查读卡器', icon: 'none' })
+		} finally {
+			testing.value = false
+		}
+	}
 	const url = ref('')
 
 	function toInput() {
@@ -67,28 +94,9 @@
 	onShow(() => {
 		url.value = uni.getStorageSync('url') || null
 	})
-	async function formSubmit(e) {
-		console.log('form发生了submit事件，携带数据为：' + JSON.stringify(e.detail.value))
-		const data = e.detail.value
-
-		// const res = await loginApi({
-		// 	username: 'admin',
-		// 	password: 'admin123456'
-		// })
-		// console.log(res, 'res===')
-		uni.setStorageSync('url', data.url)
-		// console.log('uni.getStorageInfoSync(): ', uni.getStorageInfoSync());
-		// console.log(data.acceptname, '------', uni.getStorageSync('acceptname'))
-		var formdata = e.detail.value
-		// console.log(w_md5.hex_md5_32('Qwer1234.'))
-		uni.showToast({
-			icon: 'none',
-			title: 'Save Success'
-		})
-		// uni.showModal({
-		// 	content: '表单数据内容：' + JSON.stringify(formdata),
-		// 	showCancel: false
-		// });
+	function formSubmit(e) {
+		setServerUrl((e.detail.value.url || '').trim())
+		uni.showToast({ title: '服务地址已保存', icon: 'success' })
 	}
 
 	function formReset(e) {
@@ -99,11 +107,13 @@
 	function clearData() {
 		uni.showModal({
 			title: '清除缓存',
-			content: '确定要清除所有缓存数据吗？此操作不可恢复。',
+			content: '清除登录信息和普通缓存？本机 RFID 清单和待核实记录会保留。',
 			success: (res) => {
 				if (res.confirm) {
 					// 清除本地存储
-					uni.clearStorageSync()
+					for (const key of uni.getStorageInfoSync().keys) {
+						if (!key.startsWith('rfid.')) uni.removeStorageSync(key)
+					}
 					uni.showToast({
 						title: '缓存已清除',
 						icon: 'success'
@@ -153,7 +163,7 @@
 				// 回填输入框
 				url.value = parsed
 				// 写入本地存储，api/index.js 会自动读取该 key 作为请求基础地址
-				uni.setStorageSync('url', parsed)
+				setServerUrl(parsed)
 				uni.showToast({
 					title: '扫码设置成功',
 					icon: 'success'

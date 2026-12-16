@@ -130,16 +130,21 @@
 	.batch-button,
 	.retry-button {
 		box-sizing: border-box;
-		display: flex;
-		align-items: center;
+		display: flex !important;
+		align-items: center !important;
 		justify-content: center !important;
 		height: 48px !important;
 		min-height: 48px !important;
 		padding: 0 16px !important;
 		border-radius: 8px !important;
-		line-height: 1 !important;
+		line-height: 1.25 !important;
 		font-size: 16px !important;
 		text-align: center;
+	}
+
+	button[size="mini"] {
+		font-size: 15px !important;
+		padding: 0 12px !important;
 	}
 
 	.num {
@@ -154,7 +159,7 @@
 	.action-text-light,
 	.logout-text {
 		font-size: 16px !important;
-		line-height: 1 !important;
+		line-height: 1.25 !important;
 	}
 
 	button::after {

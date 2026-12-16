@@ -1,21 +1,11 @@
 <script setup>
-	import {
-		reactive,
-		ref
-	} from 'vue'
-
-	import {
-		onLoad,
-		onShow,
-		onHide
-	} from "@dcloudio/uni-app"
-	import {
-		loginApi,
-		getDeviceList,
-		bindingDeviceRfid,
-		batchUpdateDeviceStatus
-	} from '../../api/urlList.js'
-	import eventManager from '../../utils/eventManager.js'
+	import { computed, ref } from 'vue'
+	import { onLoad, onShow } from '@dcloudio/uni-app'
+	import { bindingDeviceRfid, addRfidTag, refreshDevice, requestResult } from '../../api/urlList.js'
+	import { confirmDeviceStatus } from '../../utils/deviceStatus.js'
+	import { useRfidRead } from '../../utils/useRfidRead.js'
+	import { accountScope, ensureAccount, readLocal, requestId, saveLocal } from '../../utils/rfidStorage.js'
+	import RfidPower from '../../components/RfidPower.vue'
 	const statusMap = ref({
 		IN: '在库',
 		OUT: '出库',
@@ -33,23 +23,13 @@
 		}
 		return colorMap[status] || 'info'
 	}
-	var main
-	// UHF控制器，在App.vue中初始化
-	var hhwUHFController
-	// 事件监听，在App.vue中初始化
-	var globalEvent
-	// 声音
-	var voice_flag = true
-
-	var keyDownTime = 1;
-	let DEVICECODE = ref('')
 	let deviceInfo = ref({
 		"deviceCode": "",
 		"productType": "",
 		"deviceUnit": {
 			"createTime": "",
-			"deviceId": 1,
-			"id": 1,
+			"deviceId": null,
+			"id": null,
 			"rfidTag1": null,
 			"rfidTag2": null,
 			"status": "",
@@ -58,7 +38,7 @@
 			"worker": null,
 			"area": null
 		},
-		"id": 1,
+		"id": null,
 		"productName": "",
 		"serialNumber": "",
 		"manufactureDate": "",
@@ -67,11 +47,17 @@
 	})
 	const detailReady = ref(false)
 	const detailError = ref('')
-	const rfidTag1 = ref('')
-	const rfidTag2 = ref('')
-	const isReadingRFID = ref(false) // 是否正在读取RFID标签
-	const rfidReadCount = ref(0) // 已读取的RFID标签数量
-	let rfidTimeout = null // RFID读取超时定时器
+	const busy = ref(false)
+	const pending = ref(null)
+	const slot = ref(1)
+	const unit = computed(() => deviceInfo.value.deviceUnit)
+	const ready = ref(false)
+	const available = computed(() => ready.value && !unit.value['rfidTag' + slot.value])
+	const { power, epc, reading, message, read, resetRead } = useRfidRead(
+		() => detailReady.value && !busy.value && !pending.value && available.value
+	)
+	let owner = ''
+	const pendingKey = () => 'tag.' + deviceInfo.value.id
 	function normalizeDetailPayload(rawData) {
 		let parsed = rawData
 		if (typeof rawData === 'string') {
@@ -108,60 +94,6 @@
 		detailError.value = ''
 	}
 
-	// 设置eventManager的回调函数
-	function setupEventManagerCallbacks() {
-		eventManager.setCallbacks({
-			onKeyPress: ({
-				code,
-				keyDown
-			}) => {
-				if (keyDown && keyDownTime == 1 && code == 134) {
-					// 开始超高频
-					startRFIDReading()
-					keyDownTime++
-				} else if (!keyDown) {
-					eventManager.stopInventory()
-					keyDownTime = 1
-				}
-			},
-			onUHFEvent: (e) => {
-				// console.log(e.tag_info_list, '-----------', e)
-				var result = e.tag_info_list
-				if (result == null) {
-					// 接收到停止盘点的回调消息
-					var event = e.inventory_event
-					if (event == "stopInventory") {
-						uni.showToast({
-							title: "停止盘点",
-							icon: "none"
-						})
-
-						// 停止RFID读取状态
-						if (isReadingRFID.value) {
-							isReadingRFID.value = false
-							// 清除超时定时器
-							if (rfidTimeout) {
-								clearTimeout(rfidTimeout)
-								rfidTimeout = null
-							}
-							uni.showToast({
-								title: `RFID读取完成`,
-								icon: "none"
-							})
-						}
-					}
-					return
-				}
-
-				// 如果正在读取RFID标签用于分配tag1和tag2
-				if (isReadingRFID.value) {
-					handleRFIDForTags(result)
-					return
-				}
-			}
-		})
-	}
-
 	onLoad((option = {}) => {
 		const cacheKey = option.cacheKey || ''
 		let rawData = ''
@@ -172,7 +104,7 @@
 		if (!rawData) {
 			rawData = option.data || ''
 		}
-		if (!rawData) {
+		if (!rawData && !cacheKey) {
 			rawData = uni.getStorageSync('device_detail_fallback') || ''
 		}
 		try {
@@ -184,307 +116,123 @@
 		}
 	})
 
-	onShow(() => {
+	onShow(async () => {
+		if (!detailReady.value || !deviceInfo.value.id || busy.value) return
+		ready.value = false
+		pending.value = null
+		busy.value = true
 		try {
-			var app = getApp()
-			main = plus.android.runtimeMainActivity()
-			hhwUHFController = app.globalData.hhwUHFController
-			// 初始化eventManager
-			console.log('[RFID][bind] onShow init')
-			console.log('[RFID][bind] eventManager.init result', eventManager.init())
-			eventManager.setFlag(true)
-			eventManager.setMode(1) // 设置为感应标签模式
-
-			// 设置回调函数
-			setupEventManagerCallbacks()
-
-			// 初始化二维码扫描，以防扫描服务处于关闭状态，而无法调用扫描
-			eventManager.initBarcodeScan()
-			// 屏蔽二维码扫描扳机，以便app可以自定义触发
-			eventManager.disableBarcodeScanKey()
+			owner = await ensureAccount()
+			pending.value = readLocal(owner, pendingKey())
+			await reload()
 		} catch (error) {
-			console.log('设备详情硬件模块初始化失败', error)
-			uni.showToast({
-				title: 'RFID模块初始化失败，设备信息仍可查看',
-				icon: 'none'
-			})
+			message.value = error.message || '请联网刷新设备'
+		} finally {
+			busy.value = false
 		}
 	})
 
-	onHide(() => {
-		// console.log("bind Hide")
-		// 设置eventManager标志位为false
-		eventManager.setFlag(false)
-		// 清除RFID读取超时定时器
-		if (rfidTimeout) {
-			clearTimeout(rfidTimeout)
-			rfidTimeout = null
-		}
-		// 注意：不在这里销毁eventManager，因为它是单例，可能被其他页面使用
-	})
-
-	function getCodeFormUrl(url) {
-		//  http://124.207.154.87:9999/#/corporate-info?code=376300808500026825MLA1200325PQUD8254
-		const match = url.match(/[?&]code=([^&]+)/)
-		// console.log('match: ',match[1]);
-		return match[1]
+	async function reload() {
+		ready.value = false
+		const { data } = await refreshDevice(deviceInfo.value.id)
+		if (accountScope() !== owner || data.id !== deviceInfo.value.id || !data.deviceUnit) throw new Error('请重新进入设备详情')
+		deviceInfo.value = data
+		slot.value = data.deviceUnit.rfidTag1 ? 2 : 1
+		ready.value = true
 	}
 
-	async function reqData(code) {
-		uni.showLoading({
-			mask: true,
-			title: '加载中'
-		})
-		const res = await uni.request({
-			url: `http://plm.aqbz.org:9999/prod-api/application/qrcode/product/v1?code=${code}`,
-			method: 'GET'
-		})
-		deviceInfo.value = res.data.data
-		uni.hideLoading()
-		uni.showToast({
-			title: '扫码完成',
-			icon: 'success'
-		})
-
-		// 扫码完成后，开始读取RFID标签
-		startRFIDReading()
-		// 不切换扫码模式，保持扫码功能可用
+	function chooseSlot(n) {
+		if (busy.value || pending.value || unit.value['rfidTag' + n]) return
+		resetRead()
+		slot.value = n
 	}
 
-	//字节数组转十六进制字符
-	function bytes2HexString(byteArray) {
-		return Array.from(byteArray, function(byte) {
-			return ('0' + (byte & 0xFF).toString(16)).slice(-2)
-		}).join('')
-	}
-
-	//十六进制字符串转字节数组
-	function hexString2Bytes(str) {
-		var pos = 0
-		var len = str.length
-		if (len % 2 != 0) {
-			return null
-		}
-		len /= 2
-		var hexA = new Array()
-		for (var i = 0; i < len; i++) {
-			var s = str.substr(pos, 2)
-			var v = parseInt(s, 16)
-			hexA.push(v)
-			pos += 2
-		}
-		return hexA
-	}
-	// 初始化二维码扫描
-	function initBarcodeScan() {
-		var Intent = plus.android.importClass("android.content.Intent")
-		var intent = new Intent("com.rfid.SCAN_INIT")
-		main.sendBroadcast(intent);
-	}
-
-	// 触发二维码扫描
-	function startBarcodeScan() {
-		var Intent = plus.android.importClass("android.content.Intent")
-		var intent = new Intent("com.rfid.SCAN_CMD")
-		main.sendBroadcast(intent);
-	}
-	// 暂停二维码扫描
-	function stopBarcodeScan() {
-		var Intent = plus.android.importClass("android.content.Intent")
-		var intent = new Intent("com.rfid.STOP_SCAN")
-		main.sendBroadcast(intent);
-	}
-
-	function inventory() {
-		startInventory()
-	}
-
-	function startInventory() {
-		hhwUHFController.setCancleInventoryFilter();
-		// 少量标签场景（200张标签以下），开始同步盘点，手动调用停止盘点后，停止盘点
-		hhwUHFController.startInventory(30, 0, false, 0, voice_flag, result => {
-			console.log("inventory inventory", "startInventory " + result)
-		})
-	}
-
-	function stopInventory() {
-		hhwUHFController.stopInventory(true)
-	}
-
-	// 开始RFID读取，用于分配tag1和tag2
-	function startRFIDReading() {
-		// 重置状态
-		rfidTag1.value = ''
-		rfidTag2.value = ''
-		rfidReadCount.value = 0
-		isReadingRFID.value = true
-
-		// 清除之前的超时定时器
-		if (rfidTimeout) {
-			clearTimeout(rfidTimeout)
-		}
-
-		uni.showToast({
-			title: '请将RFID标签靠近设备',
-			icon: 'none',
-			duration: 3000
-		})
-
-		// 开始盘点
-		startInventory()
-
-		// 设置超时机制，30秒后自动停止
-		rfidTimeout = setTimeout(() => {
-			if (isReadingRFID.value) {
-				stopInventory()
-				isReadingRFID.value = false
-				uni.showToast({
-					title: 'RFID读取超时，已停止',
-					icon: 'none'
-				})
-			}
-		}, 3000) // 30秒超时
-	}
-
-	// 处理RFID标签分配逻辑
-	function handleRFIDForTags(result) {
-		for (var i = 0; i < result.length; i++) {
-			var epc = bytes2HexString(result[i].EpcId)
-
-			// 检查是否已经读取过这个标签
-			if (epc === rfidTag1.value || epc === rfidTag2.value) {
-				continue
-			}
-
-			// 分配标签逻辑
-			if (!rfidTag1.value) {
-				// 第一个标签分配给tag1
-				rfidTag1.value = epc
-				rfidReadCount.value++
-				uni.showToast({
-					title: `标签1已读取`,
-					icon: 'success'
-				})
-				// 读取到第一个标签后，继续等待第二个标签，但不自动停止
-			} else if (!rfidTag2.value && epc !== rfidTag1.value) {
-				// 第二个标签分配给tag2（确保不重复）
-				rfidTag2.value = epc
-				rfidReadCount.value++
-				uni.showToast({
-					title: `标签2已读取`,
-					icon: 'success'
-				})
-				// 读取到第二个标签后，停止盘点
-				stopInventory()
-				isReadingRFID.value = false
-				// 清除超时定时器
-				if (rfidTimeout) {
-					clearTimeout(rfidTimeout)
-					rfidTimeout = null
-				}
-				uni.showToast({
-					title: `RFID读取完成，共读取${rfidReadCount.value}个标签`,
-					icon: 'success'
-				})
-			}
-		}
-	}
-
-	function preImg(img) {
-		uni.previewImage({
-			urls: img
-		})
-	}
-
-	// 重置所有数据，准备扫码下一个设备
 	async function bindRfid() {
-		console.log('deviceInfo', deviceInfo.value)
-		if (rfidTag1.value || rfidTag2.value) {
-			try {
-				const data = await bindingDeviceRfid({
-					id: deviceInfo.value.id,
-					rfidTag1: rfidTag1.value,
-					rfidTag2: rfidTag2.value
-				})
-				// console.log('data----', data)
-				uni.showToast({
-					title: data.message,
-					icon: 'success'
-				})
-			} catch (err) {
-				console.log('err: ', err);
+		if (busy.value || !owner || owner !== accountScope()) return
+		if (!pending.value && (!available.value || !epc.value)) return
+		busy.value = true
+		try {
+			if (!pending.value) {
+				const dto = {
+					requestId: requestId(), deviceId: deviceInfo.value.id,
+					positionVersion: unit.value.positionVersion, updatedAt: unit.value.updateTime,
+					slot: slot.value, epc: epc.value
+				}
+				if (readLocal(owner, pendingKey())) throw new Error('仍有原请求待核实，请重新进入')
+				saveLocal(owner, pendingKey(), dto)
+				pending.value = dto
 			}
+			const original = pending.value
+			const { data } = await addRfidTag(original).catch(async error => {
+				if (error.statusCode !== 409 || accountScope() !== owner) throw error
+				// 并发冲突可能尚无回执，不能当作明确拒绝后换号重发。
+				try {
+					return await requestResult(original.requestId)
+				} catch {
+					throw new Error('尚无确定回执，请核实原请求')
+				}
+			})
+			if (accountScope() !== owner) throw new Error('请使用原账号核实')
+			if (data?.outcome === 'REJECTED' && data.requestId === original.requestId) {
+				uni.removeStorageSync(owner + pendingKey())
+				pending.value = null
+				resetRead()
+				await reload()
+				message.value = data.message || '未绑定，请核对设备'
+				return
+			}
+			if (data?.outcome !== 'APPLIED' || data.requestId !== pending.value.requestId ||
+				data.epc !== original.epc || data.slot !== original.slot || data.deviceId !== String(deviceInfo.value.id)) {
+				throw new Error('结果待核实，请按原请求重试')
+			}
+			Object.assign(unit.value, { rfidTag1: data.rfidTag1, rfidTag2: data.rfidTag2 })
+			uni.removeStorageSync(owner + pendingKey())
+			pending.value = null
+			resetRead()
+			uni.showToast({ title: '标签已绑定' })
+			await reload()
+		} catch (error) {
+			message.value = error.data?.message?.message || error.message || '请联网核实原请求'
+			if (pending.value && [400, 404].includes(error.statusCode)) {
+				uni.removeStorageSync(owner + pendingKey())
+				pending.value = null
+				epc.value = ''
+			}
+		} finally {
+			busy.value = false
 		}
 	}
 
-	async function unbindRfid() {
-		if (deviceInfo.value.deviceUnit.rfidTag1 || deviceInfo.value.deviceUnit.rfidTag2) {
-			try {
-				const data = await bindingDeviceRfid({
-					id: deviceInfo.value.id,
-					rfidTag1: '',
-					rfidTag2: '',
-					status: 'IN'
-				})
-				uni.showToast({
-					title: data.message,
-					icon: 'success'
-				})
-				rfidTag1.value = ''
-				rfidTag2.value = ''
-				deviceInfo.value.deviceUnit.rfidTag1 = ''
-				deviceInfo.value.deviceUnit.rfidTag2 = ''
-			} catch (err) {
-				console.log('err: ', err);
+	function unbindRfid() {
+		if (!ready.value || busy.value || pending.value || (!unit.value.rfidTag1 && !unit.value.rfidTag2)) return
+		uni.showModal({
+			content: `确认解除 ${deviceInfo.value.serialNumber} 的全部 RFID 标签？`,
+			success: async ({ confirm }) => {
+				if (!confirm || busy.value || pending.value || !owner || accountScope() !== owner) return
+				resetRead()
+				busy.value = true
+				try {
+					const expected = unit.value.updateTime
+					await reload()
+					if (unit.value.updateTime !== expected) throw new Error('设备已变更，请重新核对')
+					const { data } = await bindingDeviceRfid({ id: deviceInfo.value.id, rfidTag1: '', rfidTag2: '' })
+					deviceInfo.value = data
+					slot.value = 1
+					uni.showToast({ title: '标签已解除' })
+				} catch (error) {
+					message.value = error.message || '请重新核对设备标签'
+				} finally {
+					busy.value = false
+				}
 			}
-		}
+		})
 	}
 
 	function handleDeviceStatusUpdate(targetStatus) {
-		const deviceId = deviceInfo.value?.id
-		if (!deviceId) return
-
-		const statusConfig = {
-			MAINTAIN: {
-				modalContent: '是否维护该设备？',
-				successMessage: '已添加至维护区',
-				errorMessage: '维护操作失败'
-			},
-			SCRAPPED: {
-				modalContent: '是否报废该设备？',
-				successMessage: '设备已报废',
-				errorMessage: '报废操作失败'
-			}
-		}
-
-		const currentConfig = statusConfig[targetStatus]
-		if (!currentConfig) return
-
-		uni.showModal({
-			content: currentConfig.modalContent,
-			success: async ({
-				confirm
-			}) => {
-				if (!confirm) return
-				try {
-					await batchUpdateDeviceStatus(targetStatus, [deviceId])
-					uni.showToast({
-						title: currentConfig.successMessage,
-						icon: 'success',
-						complete() {
-							setTimeout(() => {
-								uni.navigateBack()
-							}, 500)
-						}
-					})
-				} catch (error) {
-					console.error('设备状态更新失败', error)
-					uni.showToast({
-						title: currentConfig.errorMessage,
-						icon: 'error'
-					})
-				}
-			}
+		if (busy.value || pending.value) return
+		resetRead()
+		confirmDeviceStatus(targetStatus, [deviceInfo.value], () => {
+			setTimeout(() => uni.navigateBack(), 500)
 		})
 	}
 </script>
@@ -493,15 +241,20 @@
 	<scroll-view class="container" scroll-y="true">
 		<!-- 显示扫描结果 -->
 		<view class="result-container" v-if="detailReady">
-			<view class="action-panel">
-				<view class="action-row action-row-first">
-					<view class="detail-action unbind-btn" @click="unbindRfid">
-						<text class="action-text-light">解除绑定</text>
-					</view>
-					<view class="detail-action action-right bind-btn" @click="bindRfid">
-						<text class="action-text">绑定标签</text>
-					</view>
+			<view class="section">
+				<text class="title">{{ deviceInfo.serialNumber }} · RFID 标签</text>
+				<view v-for="n in [1, 2]" :key="n" class="tag-row" :class="{ chosen: slot === n && available }" @click="chooseSlot(n)">
+					<text>标签 {{ n }}</text>
+					<text>{{ unit['rfidTag' + n] || (slot === n ? '待绑定' : '点选空栏') }}</text>
 				</view>
+				<RfidPower v-model="power" :disabled="busy || reading" />
+				<text v-if="message" class="read-tip">{{ message }}</text>
+				<text v-if="epc || pending" class="read-epc">{{ pending ? '待核实' : '两次读取一致' }} · {{ pending?.epc || epc }}</text>
+				<button v-if="available && !pending" :disabled="busy || reading" @click="read">{{ reading ? '正在复读…' : '读取单个标签' }}</button>
+				<button v-if="pending || epc" type="primary" :disabled="busy" @click="bindRfid">{{ pending ? '核实原请求' : '确认绑定标签 ' + slot }}</button>
+				<button v-if="unit.rfidTag1 || unit.rfidTag2" :disabled="!ready || busy || !!pending" @click="unbindRfid">解除全部标签</button>
+			</view>
+			<view class="action-panel">
 				<view class="action-row">
 					<view class="detail-action maintain-btn" @click="handleDeviceStatusUpdate('MAINTAIN')">
 						<text class="action-text">维护</text>
@@ -560,27 +313,6 @@
 						:class="deviceStatusColor(deviceInfo.deviceUnit.status)">{{ statusMap[deviceInfo.deviceUnit.status] }}</text>
 				</view>
 			</view>
-			<view class="section rfid">
-				<text class="title">RFID标签信息</text>
-				<view class="info-item info-item-rfid">
-					<text class="label">标签1：</text>
-					<text class="value rfid-value"
-						:class="(deviceInfo.deviceUnit.rfidTag1 || rfidTag1) ? 'tag-active' : 'tag-empty'">
-						{{ rfidTag1 || deviceInfo.deviceUnit.rfidTag1 || '未读取' }}
-					</text>
-				</view>
-				<view class="info-item info-item-rfid">
-					<text class="label">标签2：</text>
-					<text class="value rfid-value"
-						:class="(deviceInfo.deviceUnit.rfidTag2 || rfidTag2) ? 'tag-active' : 'tag-empty'">
-						{{ rfidTag2|| deviceInfo.deviceUnit.rfidTag2 || '未读取' }}
-					</text>
-				</view>
-				<view class="info-item info-item-rfid" v-if="isReadingRFID">
-					<text class="label">状态：</text>
-					<text class="value reading-state">正在读取RFID标签...</text>
-				</view>
-			</view>
 
 		</view>
 
@@ -592,6 +324,11 @@
 </template>
 
 <style>
+	.tag-row { display: flex; flex-direction: row; justify-content: space-between; padding: 18rpx 10rpx; font-size: 25rpx; word-break: break-all; }
+	.tag-row.chosen { color: #1264d5; background: #e9f3ff; }
+	.read-tip, .read-epc { display: block; padding: 12rpx 0; color: #9e4708; word-break: break-all; }
+	.read-epc { color: #086543; }
+	.section button { margin-top: 12rpx; font-size: 28rpx; }
 	.container {
 		flex: 1;
 		display: flex;

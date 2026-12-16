@@ -6,6 +6,18 @@
 			}
 		},
 		{
+			"path": "pages/placement/placement",
+			"style": {
+				"navigationBarTitleText": "连续上柜"
+			}
+		},
+		{
+			"path": "pages/rfid/rfid",
+			"style": {
+				"navigationBarTitleText": "按柜补扫 RFID"
+			}
+		},
+		{
 			"path": "pages/set/set",
 			"style": {
 				"navigationBarTitleText": ""

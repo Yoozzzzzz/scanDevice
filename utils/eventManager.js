@@ -1,3 +1,5 @@
+import { applyPower, epcHex, readOne, readPower } from './rfid.js'
+
 var main
 // UHF控制器，在App.vue中初始化
 var hhwUHFController
@@ -41,18 +43,9 @@ class EventManager {
 		this.flag = false
 		this.currentMode = 0 // 0: 扫描二维码, 1: 感应标签
 		this.epcList = []
-		this.tagList = []
-		this.offset = 50
-		
-		// 绑定回调函数 扫码结果事件
-		this.onScanResult = null
-		// 盘点结果事件
-		this.onInventoryComplete = null
-		// 按键按下事件
-		this.onKeyPress = null
-		// 自定义回调事件
-		this.onUHFEvent = null
-		
+		this.readVersion = 0
+		this.inventoryActive = false
+		this.setCallbacks({})
 		EventManager.instance = this
 	}
 
@@ -84,13 +77,13 @@ class EventManager {
 		this.setupKeyPressListener()
 		this.setupScanResultListener()
 		this.setupUHFEventListener()
-		this.isInitialized = true
+		this.isInitialized = !!(this.receiver && this.scanResultReceiver && this.uhfListenerRegistered)
 		console.log('[RFID][EventManager] initialized', {
 			receiver: !!this.receiver,
 			scanResultReceiver: !!this.scanResultReceiver,
 			uhfListenerRegistered: this.uhfListenerRegistered
 		})
-		return true
+		return this.isInitialized
 	}
 
 	initRuntime() {
@@ -158,36 +151,17 @@ class EventManager {
 				var code = intent.getIntExtra("keyCode", 0)
 				var keyDown = intent.getBooleanExtra("keydown", false)
 				
-				if (keyDown && this.keyDownTime == 1 && code == 134 && this.flag) {
-					if (this.currentMode == 0) {
-						// 开始扫描
-						this.startBarcodeScan()
-					} else {
-						// 开始超高频
-						this.epcList = []
-						this.startInventory()
-					}
-					this.keyDownTime++
-				} else if (!keyDown) {
-					// 停止扫描
-					if (this.currentMode == 0) {
-						this.stopBarcodeScan()
-					} else {
-						this.stopInventory()
-					}
+				if (code !== 134 || !this.flag) return
+				if (keyDown) {
+					if (this.keyDownTime !== 1) return
+					this.keyDownTime = 2
+					if (this.currentMode === 0) this.startBarcodeScan()
+					else if (this.onRead) this.onRead()
+					else this.startInventory()
+				} else if (this.keyDownTime === 2) {
 					this.keyDownTime = 1
-					// console.log(this.flag,this.currentMode,'mode=====')
-					if (this.flag && this.currentMode == 1) {
-						// 触发盘点完成回调
-						if (this.onInventoryComplete) {
-							this.onInventoryComplete(this.epcList)
-						}
-					}
-				}
-				
-				// 触发按键回调
-				if (this.onKeyPress) {
-					this.onKeyPress({ code, keyDown })
+					if (this.currentMode === 0) this.stopBarcodeScan()
+					else if (!this.onRead) this.stopInventory(true)
 				}
 			}
 		})
@@ -252,59 +226,21 @@ class EventManager {
 		}
 
 		globalEvent.addEventListener('uhf_tag_event', (e) => {
-			console.log('[RFID][EventManager] UHF event received', e)
-			// 如果有自定义UHF事件回调，优先使用
-			if (this.onUHFEvent) {
-				this.onUHFEvent(e)
-				return
-			}
-			
-			// 默认的UHF事件处理逻辑
-			var result = e.tag_info_list
-			if (result == null) {
-				return
-			}
-			
-			// 接收盘点到的标签信息
-			for (var i = 0; i < result.length; i++) {
-				var id = i
-				var epc = this.bytes2HexString(result[i].EpcId)
-				var rssi = result[i].RSSI
-				var tag = {
-					id: id,
-					epc: epc,
-					count: 1,
-					rssi: rssi,
-				}
-				
-				var index = this.epcList.indexOf(epc)
-				if (index == -1) {
-					tag.id = this.epcList.length
-					if (this.tagList.length < this.offset) {
-						this.tagList.push(tag)
-					}
-					this.epcList.push(epc)
-				} else {
-					tag.id = index
-					tag.count = this.tagList[index] ? this.tagList[index].count + 1 : 1
-					if (index < this.tagList.length) {
-						this.tagList.splice(index, 1, tag)
-					}
+			if (!this.flag || !this.inventoryActive || !e.tag_info_list) return
+			for (const row of e.tag_info_list) {
+				try {
+					const epc = epcHex(row.EpcId)
+					if (!this.epcList.includes(epc)) this.epcList.push(epc)
+				} catch (error) {
+					this.stopInventory()
+					uni.showToast({ title: error.message, icon: 'none' })
+					return
 				}
 			}
 		})
 
 		this.uhfListenerRegistered = true
 		console.log('[RFID][EventManager] UHF listener registered')
-	}
-
-	/**
-	 * 字节数组转十六进制字符
-	 */
-	bytes2HexString(byteArray) {
-		return Array.from(byteArray, function(byte) {
-			return ('0' + (byte & 0xFF).toString(16)).slice(-2)
-		}).join('')
 	}
 
 	/**
@@ -329,16 +265,35 @@ class EventManager {
 	 */
 	setFlag(flag) {
 		this.flag = flag
+		if (!flag) {
+			this.cancelRead()
+			this.stopInventory()
+			if (this.keyDownTime === 2 && this.currentMode === 0) this.stopBarcodeScan()
+			this.keyDownTime = 1
+			this.setCallbacks({})
+		}
 	}
 
-	/**
-	 * 设置回调函数
-	 */
-	setCallbacks({ onScanResult, onInventoryComplete, onKeyPress, onUHFEvent }) {
+	setCallbacks({ onScanStart, onScanResult, onInventoryComplete, onRead }) {
+		this.onScanStart = onScanStart
 		this.onScanResult = onScanResult
 		this.onInventoryComplete = onInventoryComplete
-		this.onKeyPress = onKeyPress
-		this.onUHFEvent = onUHFEvent
+		this.onRead = onRead
+	}
+
+	cancelRead() {
+		this.readVersion++
+	}
+
+	async single(power) {
+		if (!this.flag || !this.initRuntime()) throw new Error('请使用已连接读卡器的 Android 基座')
+		const version = ++this.readVersion
+		return readOne(hhwUHFController, power, () => this.flag && version === this.readVersion)
+	}
+
+	async testPower(power) {
+		if (!this.initRuntime()) throw new Error('请在 Android PDA 上测试功率')
+		await applyPower(hhwUHFController, power)
 	}
 
 	/**
@@ -387,6 +342,7 @@ class EventManager {
 		}
 
 		var Intent = plus.android.importClass("android.content.Intent")
+		if (this.onScanStart && !this.onScanStart()) return
 		var intent = new Intent("com.rfid.SCAN_CMD")
 		main.sendBroadcast(intent)
 	}
@@ -407,31 +363,36 @@ class EventManager {
 	/**
 	 * 停止盘点
 	 */
-	stopInventory() {
-		if (!this.initRuntime()) {
-			return
-		}
-
-		hhwUHFController.stopInventory(true)
+	stopInventory(complete = false) {
+		this.cancelRead()
+		if (!this.inventoryActive) return
+		this.inventoryActive = false
+		hhwUHFController.stopInventory(false)
+		if (complete && this.epcList.length) this.onInventoryComplete?.(this.epcList)
 	}
 
-	/**
-	 * 开始盘点
-	 */
-	startInventory() {
-		if (this.currentMode !== 1) {
-			console.log('[RFID][EventManager] skip RFID start in barcode mode')
-			return
+	async startInventory() {
+		if (this.currentMode !== 1 || !this.initRuntime() || this.inventoryActive) return
+		const version = ++this.readVersion
+		this.epcList = []
+		try {
+			const power = readPower('inventory')
+			await applyPower(hhwUHFController, power)
+			if (!this.flag || version !== this.readVersion) return
+			hhwUHFController.setCancleInventoryFilter(ok => {
+				if (!this.flag || version !== this.readVersion) return
+				if (!ok) return uni.showToast({ title: '读卡器未就绪', icon: 'none' })
+				this.inventoryActive = true
+				hhwUHFController.startInventory(power, 0, false, 0, true, started => {
+					if (!started && version === this.readVersion) {
+						this.inventoryActive = false
+						uni.showToast({ title: '盘点启动失败', icon: 'none' })
+					}
+				})
+			})
+		} catch (error) {
+			if (version === this.readVersion) uni.showToast({ title: error.message, icon: 'none' })
 		}
-		if (!this.initRuntime()) {
-			return
-		}
-
-		console.log('开始感应标签')
-		hhwUHFController.setCancleInventoryFilter()
-		hhwUHFController.startInventory(30, 0, false, 0, true, result => {
-			console.log("inventory inventory", "startInventory " + result)
-		})
 	}
 
 	/**

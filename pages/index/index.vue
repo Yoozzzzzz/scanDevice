@@ -9,6 +9,13 @@
 			</view>
 		</view>
 
+		<view class="action-grid">
+			<view v-for="action in quickActions" :key="action.key" class="action-card" @click="handleAction(action)">
+				<text class="action-label">{{ action.label }}</text>
+				<text class="action-desc">{{ action.desc }}</text>
+			</view>
+		</view>
+
 		<view v-if="loading" class="loading-state">
 			<text class="loading-text">首页数据加载中...</text>
 		</view>
@@ -140,7 +147,6 @@
 		computed
 	} from 'vue'
 	import {
-		onLoad,
 		onShow
 	} from '@dcloudio/uni-app'
 	import {
@@ -163,6 +169,16 @@
 	const lastTimestamp = ref('')
 
 	const quickActions = [{
+			key: 'placement',
+			label: '连续上柜',
+			desc: '扫码进下一门 · 可离线',
+			url: '/pages/placement/placement'
+		}, {
+			key: 'rfid',
+			label: '按柜补扫 RFID',
+			desc: '离线采集 · 按柜上传',
+			url: '/pages/rfid/rfid'
+		}, {
 			key: 'device',
 			label: '查询设备',
 			desc: '快速跳转设备列表',
@@ -187,6 +203,11 @@
 			url: '/pages/maintenance/maintenance'
 		},
 		{
+			key: 'settings',
+			label: 'RFID 功率',
+			desc: '绑定与盘点分别设置',
+			url: '/pages/set/set'
+		}, {
 			key: 'help',
 			label: '帮助中心',
 			desc: '查看使用指南',
@@ -312,10 +333,6 @@
 			loading.value = false
 		}
 	}
-
-	onLoad(() => {
-		fetchDashboard()
-	})
 
 	const basicInfo = computed(() => dashboardPayload.value.deviceBasicInfoStats || {})
 	const totalDevices = computed(() => Number(basicInfo.value.totalDevices) || 0)
@@ -1429,7 +1446,11 @@
 		flex-shrink: 0;
 		flex-basis: auto;
 		box-sizing: border-box;
-		height: 112px;
+		display: flex;
+		flex-direction: column;
+		justify-content: center;
+		min-height: 88px;
+		height: auto;
 		background-color: #FFFFFF;
 		border-width: 1px;
 		border-style: solid;

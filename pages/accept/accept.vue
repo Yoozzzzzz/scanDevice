@@ -60,7 +60,7 @@
 		"qrCodeRul": "",
 		"bindStatus": 1
 	})
-	var keyDownTime = 1;
+
 	const acceptname = ref('')
 	// 设置eventManager的回调函数
 	function setupEventManagerCallbacks() {
@@ -69,19 +69,6 @@
 				DEVICECODE.value = getCodeFormUrl(barcodeStr)
 				if (!flag) return
 				reqData(DEVICECODE.value)
-			},
-			onKeyPress: ({
-				code,
-				keyDown
-			}) => {
-				if (keyDown && keyDownTime == 1 && code == 134 && flag) {
-					eventManager.startBarcodeScan()
-					keyDownTime++
-				} else if (!keyDown) {
-					// 停止扫描
-					eventManager.stopBarcodeScan()
-					keyDownTime = 1
-				}
 			}
 		})
 	}
@@ -90,6 +77,7 @@
 		acceptname.value = uni.getStorageSync('acceptname')
 		flag = true
 		setTimeout(() => {
+			if (!flag) return
 			try {
 
 		// 初始化eventManager
